@@ -14,6 +14,7 @@ def print_usage():
     print("Make research status movie files from research-progress.csv")
 
 
+FRAME_RATE = '30'
 FRAMES_FILE = sys.argv[1]
 RESEARCH_IMG_DIR = os.path.join("research-timelapse-img", "technology")
 PROGRESS_IMG_DIR = os.path.join("research-timelapse-img", "progress-bar")
@@ -73,7 +74,7 @@ with open(FRAMES_FILE, 'r') as f:
 subprocess.run([
     'ffmpeg', '-y',
     '-f', 'image2',
-    '-framerate', '30',
+    '-framerate', FRAME_RATE,
     '-i', os.path.join(OUTPUT_FRAMES_DIR, OUTPUT_IMG_PATTERN),
     '-c:v', 'libx265',
     OUTPUT_VIDEO_FILENAME
