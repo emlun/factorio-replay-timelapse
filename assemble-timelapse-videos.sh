@@ -13,6 +13,8 @@ IMG_DIR="${1%%/}"
 OUTPUT_DIR="${2:-output}"
 OUTPUT_DIR="${OUTPUT_DIR%%/}"
 
+CODEC=libx265
+
 print_usage() {
   cat << EOF
 Usage: $0 <INPUT_DIR> [OUTPUT_DIR]
@@ -39,12 +41,12 @@ mkdir -p "${OUTPUT_DIR}"
 ffmpeg -f image2 \
        -framerate "${BASE_FRAME_RATE}" \
        -i "${IMG_DIR}/${BASE_IMG_PATTERN}" \
-       -c:v libx265 "${OUTPUT_DIR}/timelapse.mkv"
+       -c:v "${CODEC}" "${OUTPUT_DIR}/timelapse.mkv"
 
 if [[ -n "${ROCKET_FRAME_OFFSET}" ]]; then
   ffmpeg -f image2 \
     -framerate "${ROCKET_FRAME_RATE}" \
     -start_number "${ROCKET_FRAME_OFFSET}" \
     -i "${IMG_DIR}/${ROCKET_IMG_PATTERN}" \
-    -c:v libx265 "${OUTPUT_DIR}/timelapse-rocket.mkv"
+    -c:v "${CODEC}" "${OUTPUT_DIR}/timelapse-rocket.mkv"
 fi
