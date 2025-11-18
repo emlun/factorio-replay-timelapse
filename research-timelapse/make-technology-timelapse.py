@@ -9,29 +9,38 @@ import sys
 
 
 def print_usage():
-    print(f"Usage: python {sys.argv[0]} <research-progress.csv>")
+    print(f"Usage: python {sys.argv[0]} <research-progress.csv> <events.csv>")
     print()
     print("Make research status movie files from research-progress.csv")
 
 
+if len(sys.argv) < 3:
+    print_usage()
+    sys.exit(0)
+
 FRAME_RATE = '30'
 FRAMES_FILE = sys.argv[1]
+EVENTS_FILE = sys.argv[2]
 RESEARCH_IMG_DIR = os.path.join("research-timelapse-img", "technology")
 PROGRESS_IMG_DIR = os.path.join("research-timelapse-img", "progress-bar")
 
-if len(sys.argv) < 2 or FRAMES_FILE == "":
+if FRAMES_FILE == "" or EVENTS_FILE == "":
     print_usage()
+    sys.exit(0)
 
 
 OUTPUT_BASEDIR = os.path.join("..", "output")
 OUTPUT_FRAMES_DIR = os.path.join(OUTPUT_BASEDIR, "research-frames")
-OUTPUT_VIDEO_FILENAME = os.path.join(OUTPUT_BASEDIR, "research-timelapse.mkv")
+OUTPUT_VIDEO_FILENAME = os.path.join(OUTPUT_BASEDIR, "research-timelapse.webm")
+COMPLETED_IMG_PATTERN = 'completed-%s.png'
 OUTPUT_IMG_PATTERN = '%08d-research.png'
+OUTPUT_STACK_IMG_PATTERN = '%08d-research-stack.png'
+RECENTLY_COMPLETED_KEEP_NUM = 4
+RECENTLY_COMPLETED_THRESHOLD_FRAMES = 5 * int(FRAME_RATE)
 
 os.makedirs(OUTPUT_BASEDIR, exist_ok=True)
 os.makedirs(OUTPUT_FRAMES_DIR, exist_ok=True)
 
-current_research = None
 
 def make_tech_frame(tech, progress, output_filename):
     subprocess.run([
@@ -46,6 +55,47 @@ def make_tech_frame(tech, progress, output_filename):
     ]).check_returncode()
 
 
+def make_stack_frame(input_files, output_filename, max_stack_size):
+    subprocess.run([
+        'magick',
+        'montage',
+        *input_files,
+        '-tile', '1x' + str(max_stack_size),
+        '-geometry', '480x84+0+0',
+        '-background', 'transparent',
+        output_filename,
+    ]).check_returncode()
+
+
+def get_idx(l, i):
+    return l[i] if i < len(l) else None
+
+research_complete_events = []
+with open(EVENTS_FILE, 'r') as f:
+    rows = csv.DictReader(f)
+    for row in rows:
+        print(row)
+
+        if row['event'] == 'research-finished':
+            frame = int(row['frame'])
+            tech = row[None][0]
+            completed_filename = os.path.join(
+                OUTPUT_FRAMES_DIR,
+                COMPLETED_IMG_PATTERN % (tech),
+            )
+
+            make_tech_frame(tech, 1000, completed_filename)
+            research_complete_events.append({
+                'frame': frame,
+                'tech': tech,
+                'filename': completed_filename,
+            })
+
+max_stack_size = 1
+frames = []
+current_research = None
+recently_completed = []
+
 with open(FRAMES_FILE, 'r') as f:
     rows = csv.DictReader(f)
 
@@ -57,25 +107,59 @@ with open(FRAMES_FILE, 'r') as f:
             OUTPUT_FRAMES_DIR,
             OUTPUT_IMG_PATTERN % (frame_num),
         )
+        frame_stack_filename = os.path.join(
+            OUTPUT_FRAMES_DIR,
+            OUTPUT_STACK_IMG_PATTERN % (frame_num),
+        )
 
         if row['state'] == 'current':
             current_research = row['research_name']
 
-        if current_research is not None:
-            p = math.floor(float(row['research_progress'] or '1') * 1000)
-            make_tech_frame(current_research, p, frame_filename)
+        while len(research_complete_events) > 0 and research_complete_events[0]['frame'] <= frame_num and research_complete_events[0]['tech'] != current_research:
+            recently_completed.append(research_complete_events.pop(0))
 
-        else:
-            shutil.copyfile(
-                os.path.join(RESEARCH_IMG_DIR, 'none.png'),
-                frame_filename
-            )
+        while len(recently_completed) > RECENTLY_COMPLETED_KEEP_NUM and frame_num - recently_completed[0]['frame'] > RECENTLY_COMPLETED_THRESHOLD_FRAMES:
+            del recently_completed[0]
+        max_stack_size = max(max_stack_size, 1 + len(recently_completed))
+
+        row['frame_filename'] = frame_filename
+        row['frame_stack_filename'] = frame_stack_filename
+        row['recently_completed'] = list(reversed(recently_completed))
+        frames.append(row)
+
+
+current_research = None
+for row in frames:
+    print(row)
+
+    frame_num = int(row['frame'])
+    frame_filename = row['frame_filename']
+    frame_stack_filename = row['frame_stack_filename']
+
+    if row['state'] == 'current':
+        current_research = row['research_name']
+
+    if current_research is not None:
+        p = math.floor(float(row['research_progress'] or '1') * 1000)
+        make_tech_frame(current_research, p, frame_filename)
+
+    else:
+        shutil.copyfile(
+            os.path.join(RESEARCH_IMG_DIR, 'none.png'),
+            frame_filename
+        )
+
+    make_stack_frame(
+        [frame_filename, *[e['filename'] for e in row['recently_completed']]],
+        frame_stack_filename,
+        max_stack_size,
+    )
 
 subprocess.run([
     'ffmpeg', '-y',
     '-f', 'image2',
     '-framerate', FRAME_RATE,
-    '-i', os.path.join(OUTPUT_FRAMES_DIR, OUTPUT_IMG_PATTERN),
-    '-c:v', 'libx265',
+    '-i', os.path.join(OUTPUT_FRAMES_DIR, OUTPUT_STACK_IMG_PATTERN),
+    '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p',  # Encoder with transparency support
     OUTPUT_VIDEO_FILENAME
 ])
