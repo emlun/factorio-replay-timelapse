@@ -32,6 +32,19 @@ os.makedirs(OUTPUT_FRAMES_DIR, exist_ok=True)
 
 current_research = None
 
+def make_tech_frame(tech, progress, output_filename):
+    subprocess.run([
+        'magick',
+        os.path.join(RESEARCH_IMG_DIR, tech + '.png'),
+        '(',
+        os.path.join(PROGRESS_IMG_DIR, f"progress-{progress:04d}.png"),
+        '-geometry', '+77+53',
+        ')',
+        '-composite',
+        output_filename,
+    ]).check_returncode()
+
+
 with open(FRAMES_FILE, 'r') as f:
     rows = csv.DictReader(f)
 
@@ -49,16 +62,7 @@ with open(FRAMES_FILE, 'r') as f:
 
         if current_research is not None:
             p = math.floor(float(row['research_progress'] or '1') * 1000)
-            subprocess.run([
-                'magick',
-                os.path.join(RESEARCH_IMG_DIR, current_research + '.png'),
-                '(',
-                os.path.join(PROGRESS_IMG_DIR, f"progress-{p:04d}.png"),
-                '-geometry', '+77+53',
-                ')',
-                '-composite',
-                frame_filename,
-            ]).check_returncode()
+            make_tech_frame(current_research, p, frame_filename)
 
         else:
             shutil.copyfile(
