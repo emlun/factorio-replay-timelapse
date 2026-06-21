@@ -334,6 +334,8 @@ local function run()
       path = string.format(filename_pattern, frame_num),
       show_entity_info = true,
       daytime = 0,
+      hide_clouds = true,
+      hide_fog = true,
       allow_in_replay = true,
       anti_alias = true,
       force_render = true,
