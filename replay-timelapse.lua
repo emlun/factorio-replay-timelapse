@@ -5,7 +5,7 @@ local framerate = 60                     -- Timelapse frames per second
 local speedup = 300                      -- Game seconds per timelapse second
 
 local output_dir = "replay-timelapse"    -- Output directory (relative to Factorio script output directory)
-local screenshot_filename_pattern = output_dir .. "/%08d-base.png"
+local screenshot_filename_pattern = output_dir .. "/%010d-base.png"
 local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
 
