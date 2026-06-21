@@ -5,7 +5,7 @@ local framerate = 60                     -- Timelapse frames per second
 local speedup = 300                      -- Game seconds per timelapse second
 
 local output_dir = "replay-timelapse"    -- Output directory (relative to Factorio script output directory)
-local screenshot_filename_pattern = output_dir .. "/%010d-base.png"
+local screenshot_filename_pattern = output_dir .. "/%d-%s/%010d.png"
 local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
 
@@ -189,8 +189,9 @@ local function bbox_union_flattened(bboxess)
 end
 
 -- Compute the smallest bounding box covering all of the player's buildings.
-local function base_bbox()
-  local entities = game.surfaces[1].find_entities_filtered{force = "player"}
+-- surface_index: index of the surface to traverse
+local function base_bbox(surface_index)
+  local entities = game.surfaces[surface_index].find_entities_filtered{force = "player"}
   local result = {}
   for _, entity in ipairs(entities) do
     if entity.type ~= "character" and entity.type ~= "car" and entity.name ~= "crash-site-spaceship" then
@@ -311,7 +312,7 @@ local function init_research_csv()
   )
 end
 
-local function run()
+local function setup_surface(surface_index)
   local bbox = { l = -30, r = 30, t = -30, b = 30 }
   local current_camera = compute_camera(bbox)
   local last_expansion = 0
@@ -321,17 +322,17 @@ local function run()
   local shrink_start_camera = nil
   local shrink_abort_tick = nil
   local shrink_abort_camera = nil
-  local frame_num = 0
 
   local function watch(frame_num)
     local filename_pattern = screenshot_filename_pattern
+    local surface = game.surfaces[surface_index]
 
     game.take_screenshot{
-      surface = game.surfaces[1],
+      surface = surface,
       position = current_camera.position,
       resolution = {resolution.x, resolution.y},
       zoom = current_camera.zoom,
-      path = string.format(filename_pattern, frame_num),
+      path = string.format(filename_pattern, surface_index, surface.name, frame_num),
       show_entity_info = true,
       daytime = 0,
       hide_clouds = true,
@@ -347,7 +348,7 @@ local function run()
       init_research_csv()
     end
 
-    local base_bb = base_bbox()
+    local base_bb = base_bbox(surface_index)
     local expanded_bbox = expand_bbox(bbox, base_bb)
     if (expanded_bbox.l < last_expansion_bbox.l)
       or (expanded_bbox.r > last_expansion_bbox.r)
@@ -441,6 +442,29 @@ local function run()
     watch(frame_num)
   end
 
+
+  local function on_built_entity(event)
+    local idx = (event.tick % recently_built_ticks) + 1
+    recently_built_bboxes[idx] = recently_built_bboxes[idx] or {}
+    table.insert(recently_built_bboxes[idx], entity_bbox(event.entity))
+  end
+
+  local function on_tick(event)
+    local idx = ((event.tick + 1) % recently_built_ticks) + 1
+    recently_built_bboxes[idx] = {}
+  end
+
+  return {
+    watch_base = watch_base,
+    on_built_entity = on_built_entity,
+    on_tick = on_tick,
+  }
+end
+
+local function run()
+  local surfaces = {}
+  local frame_num = 0
+
   local function record_research(tick, frame_num)
     local force = game.players[1].force
     if force.current_research then
@@ -471,11 +495,22 @@ local function run()
     end
   end
 
+  local function get_surface(surface_index)
+    if surfaces[surface_index] == nil then
+      surfaces[surface_index] = setup_surface(surface_index)
+    end
+    return surfaces[surface_index]
+  end
+
   script.on_nth_tick(
     nth_tick,
     function(event)
-      watch_base(event, frame_num)
       record_research(event.tick, frame_num)
+
+      for _, surface in pairs(game.surfaces) do
+        local si = surface.index
+        get_surface(si).watch_base(event, frame_num)
+      end
 
       frame_num = frame_num + 1
     end
@@ -504,17 +539,16 @@ local function run()
   script.on_event(
     defines.events.on_built_entity,
     function (event)
-      local idx = (event.tick % recently_built_ticks) + 1
-      recently_built_bboxes[idx] = recently_built_bboxes[idx] or {}
-      table.insert(recently_built_bboxes[idx], entity_bbox(event.entity))
+      get_surface(event.entity.surface_index).on_built_entity(event)
     end
   )
 
   script.on_event(
     defines.events.on_tick,
-    function (event)
-      local idx = ((event.tick + 1) % recently_built_ticks) + 1
-      recently_built_bboxes[idx] = {}
+    function(event)
+      for _, surface in ipairs(surfaces) do
+        surface.on_tick(event)
+      end
     end
   )
 
