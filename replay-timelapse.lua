@@ -515,8 +515,6 @@ local function run()
         shrink_start_camera = nil
         shrink_abort_tick = nil
         shrink_abort_camera = nil
-        shrinking_w = false
-        shrinking_h = false
       else
         shrink_target_camera = lerp_camera(
           shrink_start_camera,
