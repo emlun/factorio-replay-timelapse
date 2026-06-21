@@ -323,7 +323,7 @@ local function run()
   local shrink_abort_camera = nil
   local frame_num = 0
 
-  local function watch(tick)
+  local function watch(frame_num)
     local filename_pattern = screenshot_filename_pattern
 
     game.take_screenshot{
@@ -338,39 +338,9 @@ local function run()
       anti_alias = true,
       force_render = true,
     }
-
-    local force = game.players[1].force
-    if force.current_research then
-      local research = force.current_research
-      helpers.write_file(
-        research_progress_filename,
-        string.format(
-          "current,%s,%s,%s,%s,%s\n",
-          tick,
-          frame_num,
-          frame_to_timestamp(frame_num),
-          research.name,
-          force.research_progress
-        ),
-        true
-      )
-    else
-      helpers.write_file(
-        research_progress_filename,
-        string.format(
-          "none,%s,%s,%s,,\n",
-          tick,
-          frame_num,
-          frame_to_timestamp(frame_num)
-        ),
-        true
-      )
-    end
-
-    frame_num = frame_num + 1
   end
 
-  local function watch_base(event)
+  local function watch_base(event, frame_num)
     if event.tick == 0 then
       init_research_csv()
     end
@@ -466,11 +436,48 @@ local function run()
       target_camera = shrink_target_camera
     end
     current_camera = lerp_camera(current_camera, target_camera, camera_lerp_step)
-
-    watch(event.tick)
+    watch(frame_num)
   end
 
-  script.on_nth_tick(nth_tick, watch_base)
+  local function record_research(tick, frame_num)
+    local force = game.players[1].force
+    if force.current_research then
+      local research = force.current_research
+      helpers.write_file(
+        research_progress_filename,
+        string.format(
+          "current,%s,%s,%s,%s,%s\n",
+          tick,
+          frame_num,
+          frame_to_timestamp(frame_num),
+          research.name,
+          force.research_progress
+        ),
+        true
+      )
+    else
+      helpers.write_file(
+        research_progress_filename,
+        string.format(
+          "none,%s,%s,%s,,\n",
+          tick,
+          frame_num,
+          frame_to_timestamp(frame_num)
+        ),
+        true
+      )
+    end
+  end
+
+  script.on_nth_tick(
+    nth_tick,
+    function(event)
+      watch_base(event, frame_num)
+      record_research(event.tick, frame_num)
+
+      frame_num = frame_num + 1
+    end
+  )
 
   script.on_event(
     defines.events.on_research_finished,
