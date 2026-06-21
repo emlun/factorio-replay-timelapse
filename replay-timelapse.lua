@@ -20,6 +20,7 @@ local shrink_abort_transition_s = 0.5    -- Seconds of smooth transition after a
 local recently_built_seconds = 2         -- When at minimum zoom, track buildings built in the last this many seconds
 local base_bbox_lerp_step = 0.35         -- Exponential approach factor for base boundary tracking
 local camera_lerp_step = 0.35            -- Exponential approach factor for camera movement
+local shrink_timeout_seconds = 30        -- Stop shrinking forever after base has been too large for camera for this many timelapse seconds (saves a lot of performance for large bases)
 
 
 -- Game constants
@@ -37,6 +38,7 @@ local margin_expansion_factor = 1 + (2 * margin_fraction)
 local shrink_delay_ticks = shrink_delay_s * tick_per_s * speedup
 local shrink_time_ticks = shrink_time_s * tick_per_s * speedup
 local shrink_abort_recovery_ticks = shrink_abort_transition_s * tick_per_s * speedup
+local shrink_timeout_frames = shrink_timeout_seconds * framerate
 
 
 local function adjust_lerp_step_from_30fps_to_60fps(lerp_step)
@@ -322,6 +324,7 @@ local function setup_surface(surface_index)
   local shrink_start_camera = nil
   local shrink_abort_tick = nil
   local shrink_abort_camera = nil
+  local stop_shrinking_counter = 0
 
   local function watch(frame_num)
     local filename_pattern = screenshot_filename_pattern
@@ -356,88 +359,99 @@ local function setup_surface(surface_index)
   end
 
   local function watch_base(event, frame_num)
-    local base_bb = base_bbox(surface_index)
-    local expanded_bbox = expand_bbox(bbox, base_bb)
-    if (expanded_bbox.l < last_expansion_bbox.l)
-      or (expanded_bbox.r > last_expansion_bbox.r)
-      or (expanded_bbox.t < last_expansion_bbox.t)
-      or (expanded_bbox.b > last_expansion_bbox.b)
-    then
-      last_expansion = event.tick
-      last_expansion_bbox = expanded_bbox
-    end
+    local target_camera = current_camera
 
-    if shrink_start_tick ~= nil and shrink_abort_tick == nil then
-      local current_camera_bbox = camera_bbox(current_camera)
-      if (base_bb.l < current_camera_bbox.l)
-        or (base_bb.r > current_camera_bbox.r)
-        or (base_bb.t < current_camera_bbox.t)
-        or (base_bb.b > current_camera_bbox.b)
+    if stop_shrinking_counter < shrink_timeout_frames then
+      local base_bb = base_bbox(surface_index)
+      local expanded_bbox = expand_bbox(bbox, base_bb)
+      if (expanded_bbox.l < last_expansion_bbox.l)
+        or (expanded_bbox.r > last_expansion_bbox.r)
+        or (expanded_bbox.t < last_expansion_bbox.t)
+        or (expanded_bbox.b > last_expansion_bbox.b)
       then
-        shrink_abort_tick = event.tick
-        shrink_abort_camera = current_camera
-      end
-    end
-
-    if base_bb.l ~= nil and shrink_start_tick == nil and (event.tick - last_expansion) >= shrink_delay_ticks then
-      local target_bbox = bbox
-      local shrinking = false
-      if (base_bb.r - base_bb.l) / (bbox.r - bbox.l) < shrink_threshold then
-        target_bbox = lerp_bbox_x(target_bbox, base_bb, 1)
-        shrinking = true
-      end
-      if (base_bb.b - base_bb.t) / (bbox.b - bbox.t) < shrink_threshold then
-        target_bbox = lerp_bbox_y(target_bbox, base_bb, 1)
-        shrinking = true
-      end
-
-      if shrinking then
-        shrink_start_tick = event.tick
-        shrink_start_camera = current_camera
-        shrink_abort_tick = nil
-        shrink_abort_camera = nil
-        bbox = base_bb
         last_expansion = event.tick
-        last_expansion_bbox = bbox
+        last_expansion_bbox = expanded_bbox
       end
-    else
-      bbox = lerp_bbox(bbox, expanded_bbox, base_bbox_lerp_step)
-    end
 
-    local bbox_target_camera = compute_camera(bbox)
-    if bbox_target_camera.desired_zoom < min_zoom then
-      bbox_target_camera = compute_recently_built_camera()
-    end
+      if shrink_start_tick ~= nil and shrink_abort_tick == nil then
+        local current_camera_bbox = camera_bbox(current_camera)
+        if (base_bb.l < current_camera_bbox.l)
+          or (base_bb.r > current_camera_bbox.r)
+          or (base_bb.t < current_camera_bbox.t)
+          or (base_bb.b > current_camera_bbox.b)
+        then
+          shrink_abort_tick = event.tick
+          shrink_abort_camera = current_camera
+        end
+      end
 
-    local shrink_target_camera = nil
-    if shrink_start_tick ~= nil then
-      local shrink_tick = event.tick - shrink_start_tick
-      if (shrink_abort_tick == nil and shrink_tick > shrink_time_ticks)
-        or (shrink_abort_tick ~= nil and event.tick - shrink_abort_tick >= shrink_abort_recovery_ticks)
-      then
-        shrink_start_tick = nil
-        shrink_start_camera = nil
-        shrink_abort_tick = nil
-        shrink_abort_camera = nil
+      if base_bb.l ~= nil and shrink_start_tick == nil and (event.tick - last_expansion) >= shrink_delay_ticks then
+        local target_bbox = bbox
+        local shrinking = false
+        if (base_bb.r - base_bb.l) / (bbox.r - bbox.l) < shrink_threshold then
+          target_bbox = lerp_bbox_x(target_bbox, base_bb, 1)
+          shrinking = true
+        end
+        if (base_bb.b - base_bb.t) / (bbox.b - bbox.t) < shrink_threshold then
+          target_bbox = lerp_bbox_y(target_bbox, base_bb, 1)
+          shrinking = true
+        end
+
+        if shrinking then
+          shrink_start_tick = event.tick
+          shrink_start_camera = current_camera
+          shrink_abort_tick = nil
+          shrink_abort_camera = nil
+          bbox = base_bb
+          last_expansion = event.tick
+          last_expansion_bbox = bbox
+        end
       else
-        shrink_target_camera = lerp_camera(
-          shrink_start_camera,
-          bbox_target_camera,
-          sirp(shrink_tick / shrink_time_ticks)
-        )
+        bbox = lerp_bbox(bbox, expanded_bbox, base_bbox_lerp_step)
       end
+
+      local bbox_target_camera = compute_camera(bbox)
+      if bbox_target_camera.desired_zoom < min_zoom then
+        stop_shrinking_counter = stop_shrinking_counter + 1
+        bbox_target_camera = compute_recently_built_camera()
+      end
+
+      local shrink_target_camera = nil
+      if shrink_start_tick ~= nil then
+        stop_shrinking_counter = 0
+
+        local shrink_tick = event.tick - shrink_start_tick
+        if (shrink_abort_tick == nil and shrink_tick > shrink_time_ticks)
+          or (shrink_abort_tick ~= nil and event.tick - shrink_abort_tick >= shrink_abort_recovery_ticks)
+        then
+          shrink_start_tick = nil
+          shrink_start_camera = nil
+          shrink_abort_tick = nil
+          shrink_abort_camera = nil
+        else
+          shrink_target_camera = lerp_camera(
+            shrink_start_camera,
+            bbox_target_camera,
+            sirp(shrink_tick / shrink_time_ticks)
+          )
+        end
+      end
+
+      target_camera = bbox_target_camera
+      if shrink_abort_tick ~= nil and shrink_abort_camera ~= nil then
+        target_camera = lerp_camera(
+          shrink_abort_camera,
+          bbox_target_camera,
+          (event.tick - shrink_abort_tick) / shrink_abort_recovery_ticks
+        )
+      elseif shrink_target_camera ~= nil then
+        target_camera = shrink_target_camera
+      end
+
+    else
+      target_camera = compute_recently_built_camera()
     end
 
-    local target_camera = bbox_target_camera
-    if shrink_abort_tick ~= nil and shrink_abort_camera ~= nil then
-      target_camera = lerp_camera(
-        shrink_abort_camera,
-        bbox_target_camera,
-        (event.tick - shrink_abort_tick) / shrink_abort_recovery_ticks
-      )
-    elseif shrink_target_camera ~= nil then
-      target_camera = shrink_target_camera
-    end
     current_camera = lerp_camera(current_camera, target_camera, camera_lerp_step)
 
     watch(frame_num)
