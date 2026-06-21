@@ -510,23 +510,6 @@ local function run()
   )
 
   script.on_event(
-    defines.events.on_rocket_launched,
-    function (event)
-      helpers.write_file(
-        events_filename,
-        string.format(
-          "%s,%s,%s,%s\n",
-          event.tick,
-          frame_num,
-          frame_to_timestamp(frame_num),
-          "rocket-launched"
-        ),
-        true
-      )
-    end
-  )
-
-  script.on_event(
     defines.events.on_rocket_launch_ordered,
     function (event)
       helpers.write_file(
