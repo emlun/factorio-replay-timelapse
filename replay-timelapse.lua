@@ -343,6 +343,18 @@ local function setup_surface(surface_index)
     }
   end
 
+  local function compute_recently_built_camera()
+    local recent_bbox = bbox_union_flattened(recently_built_bboxes)
+    return pan_camera_to_cover_bbox(
+      {
+        position = current_camera.position,
+        zoom = min_zoom,
+        desired_zoom = min_zoom,
+      },
+      recent_bbox
+    )
+  end
+
   local function watch_base(event, frame_num)
     local base_bb = base_bbox(surface_index)
     local expanded_bbox = expand_bbox(bbox, base_bb)
@@ -394,15 +406,7 @@ local function setup_surface(surface_index)
 
     local bbox_target_camera = compute_camera(bbox)
     if bbox_target_camera.desired_zoom < min_zoom then
-      local recent_bbox = bbox_union_flattened(recently_built_bboxes)
-      bbox_target_camera = pan_camera_to_cover_bbox(
-        {
-          position = current_camera.position,
-          zoom = bbox_target_camera.zoom,
-          desired_zoom = current_camera.zoom,
-        },
-        recent_bbox
-      )
+      bbox_target_camera = compute_recently_built_camera()
     end
 
     local shrink_target_camera = nil
