@@ -344,10 +344,6 @@ local function setup_surface(surface_index)
   end
 
   local function watch_base(event, frame_num)
-    if event.tick == 0 then
-      init_research_csv()
-    end
-
     local base_bb = base_bbox(surface_index)
     local expanded_bbox = expand_bbox(bbox, base_bb)
     if (expanded_bbox.l < last_expansion_bbox.l)
@@ -498,6 +494,8 @@ local function run()
     end
     return surfaces[surface_index]
   end
+
+  init_research_csv()
 
   script.on_nth_tick(
     nth_tick,
