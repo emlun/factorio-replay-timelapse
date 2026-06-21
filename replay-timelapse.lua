@@ -32,7 +32,7 @@ local resolution_correction = math.max(resolution.x / 1920, resolution.y / 1080)
 min_zoom = math.max(min_zoom_hard, min_zoom * resolution_correction)
 max_zoom = max_zoom * resolution_correction
 local nth_tick = tick_per_s * speedup / framerate
-local recently_built_ticks = recently_built_seconds * tick_per_s * speedup
+local recently_built_frames = recently_built_seconds * framerate
 local margin_expansion_factor = 1 + (2 * margin_fraction)
 local shrink_delay_ticks = shrink_delay_s * tick_per_s * speedup
 local shrink_time_ticks = shrink_time_s * tick_per_s * speedup
@@ -439,25 +439,22 @@ local function setup_surface(surface_index)
       target_camera = shrink_target_camera
     end
     current_camera = lerp_camera(current_camera, target_camera, camera_lerp_step)
+
     watch(frame_num)
+
+    local idx = ((frame_num + 1) % recently_built_frames) + 1
+    recently_built_bboxes[idx] = {}
   end
 
-
-  local function on_built_entity(event)
-    local idx = (event.tick % recently_built_ticks) + 1
+  local function on_built_entity(event, frame_num)
+    local idx = (frame_num % recently_built_frames) + 1
     recently_built_bboxes[idx] = recently_built_bboxes[idx] or {}
     table.insert(recently_built_bboxes[idx], entity_bbox(event.entity))
-  end
-
-  local function on_tick(event)
-    local idx = ((event.tick + 1) % recently_built_ticks) + 1
-    recently_built_bboxes[idx] = {}
   end
 
   return {
     watch_base = watch_base,
     on_built_entity = on_built_entity,
-    on_tick = on_tick,
   }
 end
 
@@ -539,16 +536,7 @@ local function run()
   script.on_event(
     defines.events.on_built_entity,
     function (event)
-      get_surface(event.entity.surface_index).on_built_entity(event)
-    end
-  )
-
-  script.on_event(
-    defines.events.on_tick,
-    function(event)
-      for _, surface in ipairs(surfaces) do
-        surface.on_tick(event)
-      end
+      get_surface(event.entity.surface_index).on_built_entity(event, frame_num)
     end
   )
 
