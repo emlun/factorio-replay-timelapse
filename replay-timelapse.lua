@@ -3,18 +3,15 @@ local resolution = {x = 1920, y = 1080}  -- Output image resolution (1080p)
 --local resolution = {x = 3840, y = 2160}  -- Output image resolution (4k)
 local framerate = 60                     -- Timelapse frames per second
 local speedup = 300                      -- Game seconds per timelapse second
-local watch_rocket_launch = false        -- If true, slow down to real time and zoom in on first rocket launch
 
 local output_dir = "replay-timelapse"    -- Output directory (relative to Factorio script output directory)
 local screenshot_filename_pattern = output_dir .. "/%08d-base.png"
-local rocket_screenshot_filename_pattern = output_dir .. "/%08d-rocket.png"
 local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
 
 -- Camera movement parameters
 local min_zoom = 0.03125 * 4             -- Min zoom level (widest field of view)
 local max_zoom = 0.5                     -- Max zoom level (narrowest field of view)
-local rocket_min_zoom = min_zoom / 2     -- Min zoom level after zooming out from rocket launch
 local margin_fraction = 0.05             -- Fraction of screen to leave as margin on each edge
 local shrink_threshold = 0.75            -- Shrink base boundary when base width or height is less than this fraction of it
 local shrink_delay_s = 3                 -- Seconds to wait since last boundary expansion before shrinking base boundary
@@ -23,37 +20,23 @@ local shrink_abort_transition_s = 0.5    -- Seconds of smooth transition after a
 local recently_built_seconds = 2         -- When at minimum zoom, track buildings built in the last this many seconds
 local base_bbox_lerp_step = 0.35         -- Exponential approach factor for base boundary tracking
 local camera_lerp_step = 0.35            -- Exponential approach factor for camera movement
-local camera_rocket_lerp_step = 0.05     -- Exponential approach factor for camera movement while zooming in on rocket silo
-local rocket_watch_delay_s = 1           -- Seconds to keep zooming out after rocket disappears
-local rocket_linger_s = 6                -- Seconds to linger after fully zooming out from rocket launch
-local linger_zoom_in_s = 30              -- Seconds to zoom in after lingering after rocket launch
-local linger_end_zoom = min_zoom         -- Final zoom level after zooming in after lingering
-local linger_end_s = 10                  -- Seconds to wait at final zoom level after zooming back in
 
 
 -- Game constants
 local tick_per_s = 60
 local tile_size_px = 32
 local min_zoom_hard = 0.03125            -- Minimum zoom allowed by the game
-local rocket_launch_ticks = 1163
 
 -- Derived parameters
 local resolution_correction = math.max(resolution.x / 1920, resolution.y / 1080)
 min_zoom = math.max(min_zoom_hard, min_zoom * resolution_correction)
 max_zoom = max_zoom * resolution_correction
-linger_end_zoom = math.max(min_zoom_hard, linger_end_zoom * resolution_correction)
 local nth_tick = tick_per_s * speedup / framerate
 local recently_built_ticks = recently_built_seconds * tick_per_s * speedup
 local margin_expansion_factor = 1 + (2 * margin_fraction)
 local shrink_delay_ticks = shrink_delay_s * tick_per_s * speedup
 local shrink_time_ticks = shrink_time_s * tick_per_s * speedup
 local shrink_abort_recovery_ticks = shrink_abort_transition_s * tick_per_s * speedup
-local rocket_watch_delay_ticks = tick_per_s * rocket_watch_delay_s
-local rocket_linger_ticks = rocket_launch_ticks + tick_per_s * (rocket_watch_delay_s + rocket_linger_s)
-local rocket_watch_ticks = rocket_launch_ticks + tick_per_s * (rocket_watch_delay_s + rocket_linger_s + linger_zoom_in_s + linger_end_s)
-local rocket_zoom_delay_ticks = rocket_launch_ticks * 0.4
-local rocket_zoom_out_ticks = rocket_launch_ticks - rocket_zoom_delay_ticks + rocket_watch_delay_ticks
-local linger_zoom_in_ticks = linger_zoom_in_s * tick_per_s
 
 
 local function adjust_lerp_step_from_30fps_to_60fps(lerp_step)
@@ -63,7 +46,6 @@ end
 if framerate == 60 then
   base_bbox_lerp_step = adjust_lerp_step_from_30fps_to_60fps(base_bbox_lerp_step)
   camera_lerp_step = adjust_lerp_step_from_30fps_to_60fps(camera_lerp_step)
-  camera_rocket_lerp_step = adjust_lerp_step_from_30fps_to_60fps(camera_rocket_lerp_step)
 end
 
 
@@ -238,51 +220,6 @@ local function compute_camera(bbox)
   }
 end
 
--- Compute a camera view optimized for watching a rocket launch.
-local function compute_rocket_camera(event, rocket_silo, rocket_launch_start_tick)
-  local bbox = entity_bbox(rocket_silo)
-  local h_tile = resolution.y / tile_size_px
-  local center = {
-    x = (bbox.l + bbox.r) / 2,
-    y = (bbox.t + bbox.b) / 2 - h_tile / 4,
-  }
-
-  local zoom = 1
-  if event.tick < rocket_launch_start_tick + rocket_linger_ticks then
-    zoom = lerp(
-      1,
-      rocket_min_zoom,
-      ease_in_out(
-        clamp(
-          (event.tick - (rocket_launch_start_tick + rocket_zoom_delay_ticks)) / rocket_zoom_out_ticks,
-          0,
-          1
-        ),
-        3 * tick_per_s / rocket_zoom_out_ticks
-      )
-    )
-  else
-    zoom = lerp(
-      rocket_min_zoom,
-      linger_end_zoom,
-      ease_in_out(
-        clamp(
-          (event.tick - (rocket_launch_start_tick + rocket_linger_ticks)) / linger_zoom_in_ticks,
-          0,
-          1
-        ),
-        2 / linger_zoom_in_s
-      )
-    )
-  end
-
-  return {
-    position = center,
-    zoom = zoom,
-    desired_zoom = zoom,
-  }
-end
-
 -- Compute a new camera with the same settings but a displaced position.
 local function translate_camera(camera, dxy)
   return {
@@ -385,15 +322,9 @@ local function run()
   local shrink_abort_tick = nil
   local shrink_abort_camera = nil
   local frame_num = 0
-  local watching_rocket_silo = nil
-  local rocket_start_tick = nil
-  local rocket_smoothing_camera = nil
 
   local function watch(tick)
     local filename_pattern = screenshot_filename_pattern
-    if watching_rocket_silo then
-      filename_pattern = rocket_screenshot_filename_pattern
-    end
 
     game.take_screenshot{
       surface = game.surfaces[1],
@@ -539,17 +470,6 @@ local function run()
     watch(event.tick)
   end
 
-  local function watch_rocket(event)
-    local target_camera = compute_rocket_camera(event, watching_rocket_silo, rocket_start_tick)
-    if event.tick < rocket_start_tick + rocket_zoom_delay_ticks then
-      rocket_smoothing_camera = lerp_camera(rocket_smoothing_camera or current_camera, target_camera, camera_rocket_lerp_step)
-      current_camera = lerp_camera(current_camera, rocket_smoothing_camera, camera_rocket_lerp_step)
-    else
-      current_camera = target_camera
-    end
-    watch(event.tick)
-  end
-
   script.on_nth_tick(nth_tick, watch_base)
 
   script.on_event(
@@ -586,13 +506,6 @@ local function run()
     function (event)
       local idx = ((event.tick + 1) % recently_built_ticks) + 1
       recently_built_bboxes[idx] = {}
-
-      if watching_rocket_silo then
-        watch_rocket(event)
-        if event.tick - rocket_start_tick >= rocket_watch_ticks then
-          watching_rocket_silo = nil
-        end
-      end
     end
   )
 
@@ -627,11 +540,6 @@ local function run()
         ),
         true
       )
-      if watch_rocket_launch and (watching_rocket_silo == nil) then
-        script.on_nth_tick(nil)
-        rocket_start_tick = event.tick
-        watching_rocket_silo = event.rocket_silo
-      end
     end
   )
 end
