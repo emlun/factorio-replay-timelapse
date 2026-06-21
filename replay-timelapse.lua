@@ -56,7 +56,7 @@ local rocket_zoom_out_ticks = rocket_launch_ticks - rocket_zoom_delay_ticks + ro
 local linger_zoom_in_ticks = linger_zoom_in_s * tick_per_s
 
 
-function adjust_lerp_step_from_30fps_to_60fps(lerp_step)
+local function adjust_lerp_step_from_30fps_to_60fps(lerp_step)
   return 1 - math.sqrt(1 - lerp_step)
 end
 
@@ -68,7 +68,7 @@ end
 
 
 -- Return the bounding box of an entity.
-function entity_bbox(entity)
+local function entity_bbox(entity)
   return {
     l = entity.bounding_box.left_top.x,
     r = entity.bounding_box.right_bottom.x,
@@ -78,7 +78,7 @@ function entity_bbox(entity)
 end
 
 -- Compute the smallest bounding box containing the union of two bounding boxes.
-function expand_bbox(bbox_a, bbox_b)
+local function expand_bbox(bbox_a, bbox_b)
   return {
     l = math.floor(math.min(bbox_a.l, bbox_b.l or bbox_a.l)),
     r = math.ceil(math.max(bbox_a.r, bbox_b.r or bbox_a.r)),
@@ -89,7 +89,7 @@ end
 
 -- Linearly interpolate between two bounding boxes.
 -- t: Interpolation parameter in the interval [0, 1]
-function lerp_bbox(bbox_a, bbox_b, t)
+local function lerp_bbox(bbox_a, bbox_b, t)
   local s = 1 - t
   return {
     l = s * bbox_a.l + t * bbox_b.l,
@@ -101,7 +101,7 @@ end
 
 -- Linearly interpolate only the x axis between two bounding boxes.
 -- t: Interpolation parameter in the interval [0, 1]
-function lerp_bbox_x(bbox_a, bbox_b, t)
+local function lerp_bbox_x(bbox_a, bbox_b, t)
   local s = 1 - t
   return {
     l = s * bbox_a.l + t * bbox_b.l,
@@ -113,7 +113,7 @@ end
 
 -- Linearly interpolate only the y axis between two bounding boxes.
 -- t: Interpolation parameter in the interval [0, 1]
-function lerp_bbox_y(bbox_a, bbox_b, t)
+local function lerp_bbox_y(bbox_a, bbox_b, t)
   local s = 1 - t
   return {
     l = bbox_a.l,
@@ -125,13 +125,13 @@ end
 
 -- Linear interpolation between two numbers
 -- t: Interpolation parameter in the interval [0, 1]
-function lerp(a, b, t)
+local function lerp(a, b, t)
   return (1 - t) * a + t * b
 end
 
 -- Sinusoidal interpolation between 0 and 1
 -- t: Interpolation parameter in the interval [0, 1]
-function sirp(t)
+local function sirp(t)
   return (math.sin((t - 0.5) * math.pi) + 1) / 2
 end
 
@@ -139,7 +139,7 @@ end
 -- Ease-in interpolation between 0 and 1
 -- t: Interpolation parameter in the interval [0, 1]
 -- f: Interpolation point where easing ends
-function ease_in(t, f)
+local function ease_in(t, f)
   local alpha = 1 / (1 + math.pi/2 * (1/f - 1))
 
   if t <= f then
@@ -153,7 +153,7 @@ end
 -- Ease-out interpolation between 0 and 1
 -- t: Interpolation parameter in the interval [0, 1]
 -- f: Interpolation point from end where easing ends
-function ease_out(t, f)
+local function ease_out(t, f)
   return 1 - ease_in(1 - t, f)
 end
 
@@ -161,7 +161,7 @@ end
 -- Ease-in-out interpolation between 0 and 1
 -- t: Interpolation parameter in the interval [0, 1]
 -- f: Interpolation point from start and end where easing ends
-function ease_in_out(t, f)
+local function ease_in_out(t, f)
   if t < 0.5 then
     return ease_in(t * 2, f * 2) / 2
   else
@@ -174,14 +174,14 @@ end
 -- t: Number to clamp
 -- t_min: Minimum value for t
 -- t_max: Maximum value for t
-function clamp(t, t_min, t_max)
+local function clamp(t, t_min, t_max)
   return math.max(t_min, math.min(t_max, t))
 end
 
 -- Linear interpolation between two cameras
 -- t: Interpolation factor in the interval [0, 1]
 -- Position and zoom are interpolated, desired zoom is taken from camera_b.
-function lerp_camera(camera_a, camera_b, t)
+local function lerp_camera(camera_a, camera_b, t)
   local s = 1 - t
   return {
     position = {
@@ -196,7 +196,7 @@ end
 -- Compute the smallest bounding box containing the union
 -- of a list of lists of bounding boxes.
 -- bboxess: list of lists of bounding boxes
-function bbox_union_flattened(bboxess)
+local function bbox_union_flattened(bboxess)
   local result = {}
   for _, bboxes in ipairs(bboxess) do
     for _, bbox in ipairs(bboxes) do
@@ -207,7 +207,7 @@ function bbox_union_flattened(bboxess)
 end
 
 -- Compute the smallest bounding box covering all of the player's buildings.
-function base_bbox()
+local function base_bbox()
   local entities = game.surfaces[1].find_entities_filtered{force = "player"}
   local result = {}
   for _, entity in ipairs(entities) do
@@ -219,7 +219,7 @@ function base_bbox()
 end
 
 -- Compute a camera view centered on and zoomed out (as far as allowed) to cover a bounding box.
-function compute_camera(bbox)
+local function compute_camera(bbox)
   local center = { x = (bbox.l + bbox.r) / 2, y = (bbox.t + bbox.b) / 2 }
 
   local w_tile = bbox.r - bbox.l
@@ -239,7 +239,7 @@ function compute_camera(bbox)
 end
 
 -- Compute a camera view optimized for watching a rocket launch.
-function compute_rocket_camera(event, rocket_silo, rocket_launch_start_tick)
+local function compute_rocket_camera(event, rocket_silo, rocket_launch_start_tick)
   local bbox = entity_bbox(rocket_silo)
   local h_tile = resolution.y / tile_size_px
   local center = {
@@ -284,7 +284,7 @@ function compute_rocket_camera(event, rocket_silo, rocket_launch_start_tick)
 end
 
 -- Compute a new camera with the same settings but a displaced position.
-function translate_camera(camera, dxy)
+local function translate_camera(camera, dxy)
   return {
     position = {
       x = camera.position.x + dxy.x,
@@ -296,7 +296,7 @@ function translate_camera(camera, dxy)
 end
 
 -- Compute the bounding box for a camera's view, excluding the margins.
-function camera_bbox(camera)
+local function camera_bbox(camera)
   local f = 2 * camera.zoom * tile_size_px * margin_expansion_factor
   return {
     l = camera.position.x - resolution.x / f,
@@ -311,7 +311,7 @@ end
 -- If the camera is smaller than the bounding box, move the camera as little as
 -- possible to be within the bounding box.
 -- This applies to each dimension independently.
-function pan_camera_to_cover_bbox(camera, bbox)
+local function pan_camera_to_cover_bbox(camera, bbox)
   if bbox.l ~= nil then
     local cbb = camera_bbox(camera)
     local bbox_w = bbox.r - bbox.l
@@ -352,7 +352,7 @@ function pan_camera_to_cover_bbox(camera, bbox)
 end
 
 -- Compute an ffmpeg time duration expressing the given frame count.
-function frame_to_timestamp(frame)
+local function frame_to_timestamp(frame)
   local s = math.floor(frame / framerate)
   local m = math.floor(s / 60)
   local h = math.floor(m / 60)
@@ -361,7 +361,7 @@ function frame_to_timestamp(frame)
 end
 
 -- Write CSV headers to the research progress files.
-function init_research_csv()
+local function init_research_csv()
   helpers.write_file(
     events_filename,
     string.format("%s,%s,%s,%s\n", "tick", "frame", "timestamp", "event"),
@@ -374,7 +374,7 @@ function init_research_csv()
   )
 end
 
-function run()
+local function run()
   local bbox = { l = -30, r = 30, t = -30, b = 30 }
   local current_camera = compute_camera(bbox)
   local last_expansion = 0
@@ -389,7 +389,7 @@ function run()
   local rocket_start_tick = nil
   local rocket_smoothing_camera = nil
 
-  function watch(tick)
+  local function watch(tick)
     local filename_pattern = screenshot_filename_pattern
     if watching_rocket_silo then
       filename_pattern = rocket_screenshot_filename_pattern
@@ -439,7 +439,7 @@ function run()
     frame_num = frame_num + 1
   end
 
-  function watch_base(event)
+  local function watch_base(event)
     if event.tick == 0 then
       init_research_csv()
     end
@@ -541,7 +541,7 @@ function run()
     watch(event.tick)
   end
 
-  function watch_rocket(event)
+  local function watch_rocket(event)
     local target_camera = compute_rocket_camera(event, watching_rocket_silo, rocket_start_tick)
     if event.tick < rocket_start_tick + rocket_zoom_delay_ticks then
       rocket_smoothing_camera = lerp_camera(rocket_smoothing_camera or current_camera, target_camera, camera_rocket_lerp_step)

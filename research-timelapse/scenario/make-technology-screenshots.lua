@@ -1,4 +1,4 @@
-function set_timeout (ticks, callback)
+local function set_timeout (ticks, callback)
   local count = 0
   script.on_event(
     defines.events.on_tick,
@@ -12,7 +12,7 @@ function set_timeout (ticks, callback)
   )
 end
 
-function record_technologies(and_then)
+local function record_technologies(and_then)
   game.print("Recording technologies...")
 
   local techs = game.get_filtered_technology_prototypes{{filter = "enabled"}}
@@ -64,7 +64,7 @@ function record_technologies(and_then)
   end
 end
 
-function record_progress(and_then)
+local function record_progress(and_then)
   return function(event)
     game.print("Recording research progress...")
 
