@@ -414,12 +414,12 @@ local function setup_surface(surface_index)
       if bbox_target_camera.desired_zoom < min_zoom then
         stop_shrinking_counter = stop_shrinking_counter + 1
         bbox_target_camera = compute_recently_built_camera()
+      else
+        stop_shrinking_counter = 0
       end
 
       local shrink_target_camera = nil
       if shrink_start_tick ~= nil then
-        stop_shrinking_counter = 0
-
         local shrink_tick = event.tick - shrink_start_tick
         if (shrink_abort_tick == nil and shrink_tick > shrink_time_ticks)
           or (shrink_abort_tick ~= nil and event.tick - shrink_abort_tick >= shrink_abort_recovery_ticks)
@@ -571,6 +571,40 @@ local function run()
         ),
         true
       )
+    end
+  )
+
+  script.on_event(
+    defines.events.on_space_platform_changed_state,
+    function (event)
+      if event.platform.space_location then
+        helpers.write_file(
+          events_filename,
+          string.format(
+            "%s,%s,%s,%s,%s\n",
+            event.tick,
+            frame_num,
+            frame_to_timestamp(frame_num),
+            "space-platform-location",
+            event.platform.space_location.name
+          ),
+          true
+        )
+      end
+      if event.platform.space_connection then
+        helpers.write_file(
+          events_filename,
+          string.format(
+            "%s,%s,%s,%s,%s\n",
+            event.tick,
+            frame_num,
+            frame_to_timestamp(frame_num),
+            "space-platform-destination",
+            event.platform.space_connection.to.name
+          ),
+          true
+        )
+      end
     end
   )
 end
