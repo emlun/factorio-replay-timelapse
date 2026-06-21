@@ -10,7 +10,7 @@ local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
 
 -- Camera movement parameters
-local min_zoom = 0.03125 * 4             -- Min zoom level (widest field of view)
+local min_zoom = 0.03125 * 6             -- Min zoom level (widest field of view)
 local max_zoom = 0.5                     -- Max zoom level (narrowest field of view)
 local margin_fraction = 0.05             -- Fraction of screen to leave as margin on each edge
 local shrink_threshold = 0.75            -- Shrink base boundary when base width or height is less than this fraction of it
