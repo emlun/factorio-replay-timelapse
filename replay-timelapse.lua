@@ -301,7 +301,7 @@ end
 local function init_research_csv()
   helpers.write_file(
     events_filename,
-    string.format("%s,%s,%s,%s\n", "tick", "frame", "timestamp", "event"),
+    string.format("%s,%s,%s,%s,%s\n", "tick", "frame", "timestamp", "event", "...info"),
     false
   )
   helpers.write_file(
