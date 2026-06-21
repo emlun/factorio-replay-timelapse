@@ -515,11 +515,12 @@ local function run()
       helpers.write_file(
         events_filename,
         string.format(
-          "%s,%s,%s,%s\n",
+          "%s,%s,%s,%s,%s\n",
           event.tick,
           frame_num,
           frame_to_timestamp(frame_num),
-          "rocket-launch-ordered"
+          "rocket-launch-ordered",
+          event.rocket_silo.surface_index
         ),
         true
       )
