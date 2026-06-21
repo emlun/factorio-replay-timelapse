@@ -78,7 +78,7 @@ with open(EVENTS_FILE, 'r') as f:
 
         if row['event'] == 'research-finished':
             frame = int(row['frame'])
-            tech = row[None][0]
+            tech = row['...info']
             completed_filename = os.path.join(
                 OUTPUT_FRAMES_DIR,
                 COMPLETED_IMG_PATTERN % (tech),
