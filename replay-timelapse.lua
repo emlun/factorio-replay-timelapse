@@ -10,7 +10,8 @@ local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
 
 -- Camera movement parameters
-local min_zoom = 0.03125 * 6             -- Min zoom level (widest field of view)
+local min_zoom_planet = 0.03125 * 4      -- Min zoom level on planets (widest field of view)
+local min_zoom_platform = 0.03125 * 6    -- Min zoom level on space platforms (widest field of view)
 local max_zoom = 0.5                     -- Max zoom level (narrowest field of view)
 local margin_fraction = 0.05             -- Fraction of screen to leave as margin on each edge
 local shrink_threshold = 0.75            -- Shrink base boundary when base width or height is less than this fraction of it
@@ -30,7 +31,8 @@ local min_zoom_hard = 0.03125            -- Minimum zoom allowed by the game
 
 -- Derived parameters
 local resolution_correction = math.max(resolution.x / 1920, resolution.y / 1080)
-min_zoom = math.max(min_zoom_hard, min_zoom * resolution_correction)
+min_zoom_planet = math.max(min_zoom_hard, min_zoom_planet * resolution_correction)
+min_zoom_platform = math.max(min_zoom_hard, min_zoom_platform * resolution_correction)
 max_zoom = max_zoom * resolution_correction
 local nth_tick = tick_per_s * speedup / framerate
 local recently_built_frames = recently_built_seconds * framerate
@@ -204,7 +206,7 @@ local function base_bbox(surface_index)
 end
 
 -- Compute a camera view centered on and zoomed out (as far as allowed) to cover a bounding box.
-local function compute_camera(bbox)
+local function compute_camera(bbox, min_zoom)
   local center = { x = (bbox.l + bbox.r) / 2, y = (bbox.t + bbox.b) / 2 }
 
   local w_tile = bbox.r - bbox.l
@@ -315,8 +317,9 @@ local function init_research_csv()
 end
 
 local function setup_surface(surface_index)
+  local min_zoom = game.surfaces[surface_index].planet and min_zoom_planet or min_zoom_platform
   local bbox = { l = -30, r = 30, t = -30, b = 30 }
-  local current_camera = compute_camera(bbox)
+  local current_camera = compute_camera(bbox, min_zoom)
   local last_expansion = 0
   local last_expansion_bbox = bbox
   local recently_built_bboxes = {{}, {}, {}}
@@ -410,7 +413,7 @@ local function setup_surface(surface_index)
         bbox = lerp_bbox(bbox, expanded_bbox, base_bbox_lerp_step)
       end
 
-      local bbox_target_camera = compute_camera(bbox)
+      local bbox_target_camera = compute_camera(bbox, min_zoom)
       if bbox_target_camera.desired_zoom < min_zoom then
         stop_shrinking_counter = stop_shrinking_counter + 1
         bbox_target_camera = compute_recently_built_camera()
