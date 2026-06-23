@@ -35,7 +35,7 @@ min_zoom_planet = math.max(min_zoom_hard, min_zoom_planet * resolution_correctio
 min_zoom_platform = math.max(min_zoom_hard, min_zoom_platform * resolution_correction)
 max_zoom = max_zoom * resolution_correction
 local nth_tick = tick_per_s * speedup / framerate
-local recently_built_frames = recently_built_seconds * framerate
+local recently_built_ticks = recently_built_seconds * tick_per_s * speedup
 local margin_expansion_factor = 1 + (2 * margin_fraction)
 local shrink_delay_ticks = shrink_delay_s * tick_per_s * speedup
 local shrink_time_ticks = shrink_time_s * tick_per_s * speedup
@@ -349,7 +349,7 @@ local function setup_surface(surface_index)
     }
   end
 
-  local function compute_recently_built_camera()
+  local function compute_recently_built_camera(event)
     local recent_bbox = bbox_union(recently_built_bboxes)
     return pan_camera_to_cover_bbox(
       {
@@ -416,7 +416,7 @@ local function setup_surface(surface_index)
       local bbox_target_camera = compute_camera(bbox, min_zoom)
       if bbox_target_camera.desired_zoom < min_zoom then
         stop_shrinking_counter = stop_shrinking_counter + 1
-        bbox_target_camera = compute_recently_built_camera()
+        bbox_target_camera = compute_recently_built_camera(event)
       else
         stop_shrinking_counter = 0
       end
@@ -452,19 +452,21 @@ local function setup_surface(surface_index)
       end
 
     else
-      target_camera = compute_recently_built_camera()
+      target_camera = compute_recently_built_camera(event)
     end
 
     current_camera = lerp_camera(current_camera, target_camera, camera_lerp_step)
 
     watch(frame_num)
 
-    local idx = ((frame_num + 1) % recently_built_frames) + 1
-    recently_built_bboxes[idx] = {}
+    for i = 1, speedup  do
+      local idx = ((event.tick + i) % recently_built_ticks) + 1
+      recently_built_bboxes[idx] = {}
+    end
   end
 
-  local function on_built_entity(event, frame_num)
-    local idx = (frame_num % recently_built_frames) + 1
+  local function on_built_entity(event)
+    local idx = (event.tick % recently_built_ticks) + 1
     recently_built_bboxes[idx] = expand_bbox(entity_bbox(event.entity), recently_built_bboxes[idx] or {})
   end
 
@@ -554,7 +556,7 @@ local function run()
   script.on_event(
     defines.events.on_built_entity,
     function (event)
-      get_surface(event.entity.surface_index).on_built_entity(event, frame_num)
+      get_surface(event.entity.surface_index).on_built_entity(event)
     end
   )
 
