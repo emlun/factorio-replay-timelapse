@@ -179,19 +179,6 @@ local function lerp_camera(camera_a, camera_b, t)
   }
 end
 
--- Compute the smallest bounding box containing the union
--- of a list of bounding boxes.
--- bboxes: list of bounding boxes
-local function bbox_union(bboxes)
-  local result = {}
-  for _, bbox in ipairs(bboxes) do
-    if bbox.l ~= nil then
-      result = expand_bbox(bbox, result or bbox)
-    end
-  end
-  return result
-end
-
 -- Compute the smallest bounding box covering all of the player's buildings.
 -- surface_index: index of the surface to traverse
 local function base_bbox(surface_index)
@@ -205,9 +192,21 @@ local function base_bbox(surface_index)
   return result
 end
 
+-- Compute the center of a bounding box.
+local function bbox_center(bbox)
+  return { x = (bbox.l + bbox.r) / 2, y = (bbox.t + bbox.b) / 2 }
+end
+
+-- Compute the squared Euclidean distance of two positions.
+local function sqdist(pos_a, pos_b)
+  local dx = pos_a.x - pos_b.x
+  local dy = pos_a.y - pos_b.y
+  return math.sqrt(dx^2 + dy^2)
+end
+
 -- Compute a camera view centered on and zoomed out (as far as allowed) to cover a bounding box.
 local function compute_camera(bbox, min_zoom)
-  local center = { x = (bbox.l + bbox.r) / 2, y = (bbox.t + bbox.b) / 2 }
+  local center = bbox_center(bbox)
 
   local w_tile = bbox.r - bbox.l
   local h_tile = bbox.b - bbox.t
@@ -302,6 +301,26 @@ local function frame_to_timestamp(frame)
   return string.format("%02d:%02d:%02d:%02d", h, m % 60, s % 60, f)
 end
 
+-- Map the function `f` over the elements of `elems`.
+local function map(elems, f)
+  local result = {}
+  for k, v in pairs(elems) do
+    result[k] = f(v)
+  end
+  return result
+end
+
+-- Retain the elements of `arr` for which `pred` returns truthy.
+local function filter(arr, pred)
+  local result = {}
+  for k, v in pairs(arr) do
+    if pred(v, k) then
+      table.insert(result, v)
+    end
+  end
+  return result
+end
+
 -- Write CSV headers to the research progress files.
 local function init_research_csv()
   helpers.write_file(
@@ -322,12 +341,16 @@ local function setup_surface(surface_index)
   local current_camera = compute_camera(bbox, min_zoom)
   local last_expansion = 0
   local last_expansion_bbox = bbox
-  local recently_built_bboxes = { {} }
+  local recently_built_bboxes = {}
   local shrink_start_tick = nil
   local shrink_start_camera = nil
   local shrink_abort_tick = nil
   local shrink_abort_camera = nil
   local stop_shrinking_counter = 0
+
+  for i = 1, recently_built_ticks do
+    recently_built_bboxes[i] = {}
+  end
 
   local function watch(frame_num)
     local filename_pattern = screenshot_filename_pattern
@@ -350,7 +373,31 @@ local function setup_surface(surface_index)
   end
 
   local function compute_recently_built_camera(event)
-    local recent_bbox = bbox_union(recently_built_bboxes)
+    local recent_bboxes = filter(recently_built_bboxes, function(bbox) return bbox.l ~= nil end)
+    table.sort(
+      recent_bboxes,
+      function(pos_a, pos_b)
+        return sqdist(bbox_center(pos_a), current_camera.position) < sqdist(bbox_center(pos_b), current_camera.position)
+      end
+    )
+
+    local cbb = camera_bbox(current_camera)
+    local camera_w = cbb.r - cbb.l
+    local camera_h = cbb.b - cbb.t
+    local recent_bbox = {}
+    for _, rbbox in ipairs(recent_bboxes) do
+      if recent_bbox.l == nil then
+        recent_bbox = rbbox
+      else
+        local expanded_bbox = expand_bbox(rbbox, recent_bbox)
+        local ebbox_w = expanded_bbox.r - expanded_bbox.l
+        local ebbox_h = expanded_bbox.b - expanded_bbox.t
+        if ebbox_w < camera_w or ebbox_h < camera_h then
+          recent_bbox = expanded_bbox
+        end
+      end
+    end
+
     return pan_camera_to_cover_bbox(
       {
         position = current_camera.position,
