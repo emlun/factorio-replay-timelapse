@@ -180,13 +180,13 @@ local function lerp_camera(camera_a, camera_b, t)
 end
 
 -- Compute the smallest bounding box containing the union
--- of a list of lists of bounding boxes.
--- bboxess: list of lists of bounding boxes
-local function bbox_union_flattened(bboxess)
+-- of a list of bounding boxes.
+-- bboxes: list of bounding boxes
+local function bbox_union(bboxes)
   local result = {}
-  for _, bboxes in ipairs(bboxess) do
-    for _, bbox in ipairs(bboxes) do
-      result = expand_bbox(bbox, result)
+  for _, bbox in ipairs(bboxes) do
+    if bbox.l ~= nil then
+      result = expand_bbox(bbox, result or bbox)
     end
   end
   return result
@@ -322,7 +322,7 @@ local function setup_surface(surface_index)
   local current_camera = compute_camera(bbox, min_zoom)
   local last_expansion = 0
   local last_expansion_bbox = bbox
-  local recently_built_bboxes = {{}, {}, {}}
+  local recently_built_bboxes = { {} }
   local shrink_start_tick = nil
   local shrink_start_camera = nil
   local shrink_abort_tick = nil
@@ -350,7 +350,7 @@ local function setup_surface(surface_index)
   end
 
   local function compute_recently_built_camera()
-    local recent_bbox = bbox_union_flattened(recently_built_bboxes)
+    local recent_bbox = bbox_union(recently_built_bboxes)
     return pan_camera_to_cover_bbox(
       {
         position = current_camera.position,
@@ -465,8 +465,7 @@ local function setup_surface(surface_index)
 
   local function on_built_entity(event, frame_num)
     local idx = (frame_num % recently_built_frames) + 1
-    recently_built_bboxes[idx] = recently_built_bboxes[idx] or {}
-    table.insert(recently_built_bboxes[idx], entity_bbox(event.entity))
+    recently_built_bboxes[idx] = expand_bbox(entity_bbox(event.entity), recently_built_bboxes[idx] or {})
   end
 
   return {
