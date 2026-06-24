@@ -189,6 +189,7 @@ local function base_bbox(surface_index)
           or entity.type == "car"
           or entity.name == "crash-site-spaceship"
           or entity.name == 'cargo-pod'
+          or entity.name == 'fulgoran-ruin-attractor'
         ) then
       result = expand_bbox(entity_bbox(entity), result)
     end
