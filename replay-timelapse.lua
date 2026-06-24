@@ -185,7 +185,11 @@ local function base_bbox(surface_index)
   local entities = game.surfaces[surface_index].find_entities_filtered{force = "player"}
   local result = {}
   for _, entity in ipairs(entities) do
-    if entity.type ~= "character" and entity.type ~= "car" and entity.name ~= "crash-site-spaceship" and entity.name ~= 'cargo-pod' then
+    if not (entity.type == "character"
+          or entity.type == "car"
+          or entity.name == "crash-site-spaceship"
+          or entity.name == 'cargo-pod'
+        ) then
       result = expand_bbox(entity_bbox(entity), result)
     end
   end
