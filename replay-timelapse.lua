@@ -423,7 +423,7 @@ local function setup_surface(surface_index)
         last_expansion_bbox = expanded_bbox
       end
 
-      if shrink_start_tick ~= nil and shrink_abort_tick == nil then
+      if base_bb.l ~= nil and shrink_start_tick ~= nil and shrink_abort_tick == nil then
         local current_camera_bbox = camera_bbox(current_camera)
         if (base_bb.l < current_camera_bbox.l)
           or (base_bb.r > current_camera_bbox.r)
