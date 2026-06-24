@@ -5,6 +5,7 @@ local framerate = 60                     -- Timelapse frames per second
 local speedup = 300                      -- Game seconds per timelapse second
 
 local output_dir = "replay-timelapse"    -- Output directory (relative to Factorio script output directory)
+local debug_enabled = false              -- Write debug info to <output_dir>/debug.log
 local screenshot_filename_pattern = output_dir .. "/%d-%s/%010d.png"
 local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
@@ -45,6 +46,16 @@ local shrink_timeout_frames = shrink_timeout_seconds * framerate
 
 local function adjust_lerp_step_from_30fps_to_60fps(lerp_step)
   return 1 - math.sqrt(1 - lerp_step)
+end
+
+local function debug_write(...)
+  if debug_enabled then
+    helpers.write_file(output_dir .. "/debug.log", string.format(...), true)
+  end
+end
+
+local function debug_println(fmt, ...)
+  debug_write(fmt .. "\n", ...)
 end
 
 if framerate == 60 then
@@ -531,6 +542,8 @@ end
 local function run()
   local surfaces = {}
   local frame_num = 0
+  local all_built_entity_types = {}
+  local all_built_entity_names = {}
 
   local function record_research(tick, frame_num)
     local force = game.players[1].force
@@ -609,6 +622,19 @@ local function run()
     defines.events.on_built_entity,
     function (event)
       get_surface(event.entity.surface_index).on_built_entity(event)
+
+      if debug_enabled then
+        if not all_built_entity_types[event.entity.type] then
+          all_built_entity_types[event.entity.type] = true
+          debug_println("on_built_entity type: %s %d %s", event.entity.type, event.entity.surface_index,
+            game.surfaces[event.entity.surface_index].name)
+        end
+        if not all_built_entity_names[event.entity.name] then
+          all_built_entity_names[event.entity.name] = true
+          debug_println("on_built_entity name: %s %d %s", event.entity.name, event.entity.surface_index,
+            game.surfaces[event.entity.surface_index].name)
+        end
+      end
     end
   )
 
