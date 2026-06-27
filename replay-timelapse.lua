@@ -202,9 +202,18 @@ local function base_bbox(surface_index)
   local result = {}
   for _, entity in ipairs(entities) do
     if not (
-          entity.type == 'car'
+          entity.type == 'artillery-flare'
+          or entity.type == 'artillery-projectile'
+          or entity.type == 'beam'
+          or entity.type == 'car'
           or entity.type == 'character'
+          or entity.type == 'corpse'
+          or entity.type == 'explosion'
+          or entity.type == 'fire'
+          or entity.type == 'particle-source'
           or entity.type == 'projectile'
+          or entity.type == 'rocket-silo-rocket'
+          or entity.type == 'rocket-silo-rocket-shadow'
           or entity.type == 'stream'
           or entity.name == 'crash-site-spaceship'
           or entity.name == 'cargo-pod'
