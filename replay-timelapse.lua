@@ -12,7 +12,7 @@ local events_filename = output_dir .. "/events.csv"
 local platform_progress_filename = output_dir .. "/platform-progress.csv"
 
 -- Camera movement parameters
-local min_zoom_planet = 0.03125 * 4      -- Min zoom level on planets (widest field of view)
+local min_zoom_planet = 0.03125 * 6      -- Min zoom level on planets (widest field of view)
 local min_zoom_platform = 0.03125 * 6    -- Min zoom level on space platforms (widest field of view)
 local max_zoom = 0.5                     -- Max zoom level (narrowest field of view)
 local margin_fraction = 0.05             -- Fraction of screen to leave as margin on each edge
