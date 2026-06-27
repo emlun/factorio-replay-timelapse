@@ -9,6 +9,7 @@ local debug_enabled = false              -- Write debug info to <output_dir>/deb
 local screenshot_filename_pattern = output_dir .. "/%d-%s/%010d.png"
 local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
+local platform_progress_filename = output_dir .. "/platform-progress.csv"
 
 -- Camera movement parameters
 local min_zoom_planet = 0.03125 * 4      -- Min zoom level on planets (widest field of view)
@@ -371,6 +372,11 @@ local function init_research_csv()
     string.format("%s,%s,%s,%s,%s,%s\n", "state", "tick", "frame", "timestamp", "research_name", "research_progress"),
     false
   )
+  helpers.write_file(
+    platform_progress_filename,
+    string.format("%s,%s,%s,%s,%s,%s,%s,%s,%s\n", "tick", "frame", "timestamp", "surface_index", "surface_name", "last_visited", "from", "to", "distance"),
+    false
+  )
 end
 
 local function setup_surface(surface_index)
@@ -470,6 +476,28 @@ local function setup_surface(surface_index)
 
   local function watch_base(event, frame_num)
     local target_camera = current_camera
+
+    if game.surfaces[surface_index].platform then
+      local plat = game.surfaces[surface_index].platform
+      if plat.space_connection then
+        helpers.write_file(
+          platform_progress_filename,
+          string.format(
+            "%d,%d,%s,%d,%s,%s,%s,%s,%s\n",
+            event.tick,
+            frame_num,
+            frame_to_timestamp(frame_num),
+            surface_index,
+            game.surfaces[surface_index].name,
+            (plat.last_visited_space_location or {}).name,
+            plat.space_connection.from.name,
+            plat.space_connection.to.name,
+            plat.distance
+          ),
+          true
+        )
+      end
+    end
 
     if stop_shrinking_counter < shrink_timeout_frames then
       local base_bb = base_bbox(surface_index)
