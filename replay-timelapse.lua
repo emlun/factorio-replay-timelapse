@@ -20,8 +20,10 @@ local shrink_delay_s = 3                 -- Seconds to wait since last boundary 
 local shrink_time_s = 2                  -- Seconds to complete a boundary shrink
 local shrink_abort_transition_s = 0.5    -- Seconds of smooth transition after aborting a shrink
 local recently_built_seconds = 2         -- When at minimum zoom, track buildings built in the last this many seconds
+local platform_idle_delay_s = 10         -- Seconds to wait since last activity before returning to front of space platforms
 local base_bbox_lerp_step = 0.35         -- Exponential approach factor for base boundary tracking
 local camera_lerp_step = 0.35            -- Exponential approach factor for camera movement
+local camera_idle_lerp_step = 0.01       -- Exponential approach factor for camera movement when returning to front of space platforms
 local shrink_timeout_seconds = 30        -- Stop shrinking forever after base has been too large for camera for this many timelapse seconds (saves a lot of performance for large bases)
 
 
@@ -29,6 +31,7 @@ local shrink_timeout_seconds = 30        -- Stop shrinking forever after base ha
 local tick_per_s = 60
 local tile_size_px = 32
 local min_zoom_hard = 0.03125            -- Minimum zoom allowed by the game
+local platform_front_range = prototypes.entity['railgun-turret'].attack_parameters.range + 2
 
 -- Derived parameters
 local resolution_correction = math.max(resolution.x / 1920, resolution.y / 1080)
@@ -42,6 +45,7 @@ local shrink_delay_ticks = shrink_delay_s * tick_per_s * speedup
 local shrink_time_ticks = shrink_time_s * tick_per_s * speedup
 local shrink_abort_recovery_ticks = shrink_abort_transition_s * tick_per_s * speedup
 local shrink_timeout_frames = shrink_timeout_seconds * framerate
+local idle_delay_ticks = platform_idle_delay_s * tick_per_s * speedup
 
 
 local function adjust_lerp_step_from_30fps_to_60fps(lerp_step)
@@ -61,6 +65,7 @@ end
 if framerate == 60 then
   base_bbox_lerp_step = adjust_lerp_step_from_30fps_to_60fps(base_bbox_lerp_step)
   camera_lerp_step = adjust_lerp_step_from_30fps_to_60fps(camera_lerp_step)
+  camera_idle_lerp_step = adjust_lerp_step_from_30fps_to_60fps(camera_idle_lerp_step)
 end
 
 
@@ -196,9 +201,12 @@ local function base_bbox(surface_index)
   local entities = game.surfaces[surface_index].find_entities_filtered{force = "player"}
   local result = {}
   for _, entity in ipairs(entities) do
-    if not (entity.type == "character"
-          or entity.type == "car"
-          or entity.name == "crash-site-spaceship"
+    if not (
+          entity.type == 'car'
+          or entity.type == 'character'
+          or entity.type == 'projectile'
+          or entity.type == 'stream'
+          or entity.name == 'crash-site-spaceship'
           or entity.name == 'cargo-pod'
           or entity.name == 'fulgoran-ruin-attractor'
         ) then
@@ -240,16 +248,21 @@ local function compute_camera(bbox, min_zoom)
   }
 end
 
--- Compute a new camera with the same settings but a displaced position.
-local function translate_camera(camera, dxy)
+-- Compute a new camera with the same settings but a different position.
+local function move_camera(camera, xy)
   return {
-    position = {
-      x = camera.position.x + dxy.x,
-      y = camera.position.y + dxy.y,
-    },
+    position = xy,
     zoom = camera.zoom,
     desired_zoom = camera.desired_zoom,
   }
+end
+
+-- Compute a new camera with the same settings but a displaced position.
+local function translate_camera(camera, dxy)
+  return move_camera(camera, {
+    x = camera.position.x + dxy.x,
+    y = camera.position.y + dxy.y,
+  })
 end
 
 -- Compute the bounding box for a camera's view, excluding the margins.
@@ -355,6 +368,8 @@ local function setup_surface(surface_index)
   local min_zoom = game.surfaces[surface_index].planet and min_zoom_planet or min_zoom_platform
   local bbox = { l = -30, r = 30, t = -30, b = 30 }
   local current_camera = compute_camera(bbox, min_zoom)
+  local last_activity = 0
+  local last_activity_top_and_mid = nil
   local last_expansion = 0
   local last_expansion_bbox = bbox
   local recently_built_bboxes = {}
@@ -389,39 +404,59 @@ local function setup_surface(surface_index)
   end
 
   local function compute_recently_built_camera(event)
-    local recent_bboxes = filter(recently_built_bboxes, function(bbox) return bbox.l ~= nil end)
-    table.sort(
-      recent_bboxes,
-      function(pos_a, pos_b)
-        return sqdist(bbox_center(pos_a), current_camera.position) < sqdist(bbox_center(pos_b), current_camera.position)
+    if game.surfaces[surface_index].platform ~= nil and (event.tick - last_activity) >= idle_delay_ticks then
+      if last_activity_top_and_mid == nil then
+        local base_bb = base_bbox(surface_index)
+        last_activity_top_and_mid = { t = base_bb.t, mid = (base_bb.l + base_bb.r) / 2 }
       end
-    )
 
-    local cbb = camera_bbox(current_camera)
-    local camera_w = cbb.r - cbb.l
-    local camera_h = cbb.b - cbb.t
-    local recent_bbox = {}
-    for _, rbbox in ipairs(recent_bboxes) do
-      if recent_bbox.l == nil then
-        recent_bbox = rbbox
-      else
-        local expanded_bbox = expand_bbox(rbbox, recent_bbox)
-        local ebbox_w = expanded_bbox.r - expanded_bbox.l
-        local ebbox_h = expanded_bbox.b - expanded_bbox.t
-        if ebbox_w < camera_w or ebbox_h < camera_h then
-          recent_bbox = expanded_bbox
+      local current_camera_bbox = camera_bbox(current_camera)
+      local camera_h = current_camera_bbox.b - current_camera_bbox.t
+      local idle_focus = {
+        x = last_activity_top_and_mid.mid,
+        y = last_activity_top_and_mid.t - platform_front_range + (camera_h / 2),
+      }
+      return lerp_camera(
+        current_camera,
+        { position = idle_focus, zoom = min_zoom, desired_zoom = min_zoom },
+        camera_idle_lerp_step
+      )
+
+    else
+      local recent_bboxes = filter(recently_built_bboxes, function(bbox) return bbox.l ~= nil end)
+      table.sort(
+        recent_bboxes,
+        function(pos_a, pos_b)
+          return sqdist(bbox_center(pos_a), current_camera.position) < sqdist(bbox_center(pos_b), current_camera.position)
+        end
+      )
+
+      local cbb = camera_bbox(current_camera)
+      local camera_w = cbb.r - cbb.l
+      local camera_h = cbb.b - cbb.t
+      local recent_bbox = {}
+      for _, rbbox in ipairs(recent_bboxes) do
+        if recent_bbox.l == nil then
+          recent_bbox = rbbox
+        else
+          local expanded_bbox = expand_bbox(rbbox, recent_bbox)
+          local ebbox_w = expanded_bbox.r - expanded_bbox.l
+          local ebbox_h = expanded_bbox.b - expanded_bbox.t
+          if ebbox_w < camera_w or ebbox_h < camera_h then
+            recent_bbox = expanded_bbox
+          end
         end
       end
-    end
 
-    return pan_camera_to_cover_bbox(
-      {
-        position = current_camera.position,
-        zoom = min_zoom,
-        desired_zoom = min_zoom,
-      },
-      recent_bbox
-    )
+      return pan_camera_to_cover_bbox(
+        {
+          position = current_camera.position,
+          zoom = min_zoom,
+          desired_zoom = min_zoom,
+        },
+        recent_bbox
+      )
+    end
   end
 
   local function watch_base(event, frame_num)
@@ -531,6 +566,7 @@ local function setup_surface(surface_index)
   local function on_built_entity(event)
     local idx = (event.tick % recently_built_ticks) + 1
     recently_built_bboxes[idx] = expand_bbox(entity_bbox(event.entity), recently_built_bboxes[idx] or {})
+    last_activity = event.tick
   end
 
   return {
