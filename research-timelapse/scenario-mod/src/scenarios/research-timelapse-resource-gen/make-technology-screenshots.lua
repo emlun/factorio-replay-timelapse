@@ -48,8 +48,26 @@ local function record_technologies(and_then)
         end
       else
         if #tech_names > 0 then
-          i = (i + 1) % #tech_names
-          force.research_queue = { tech_names[i + 1] }
+          while true do
+            i = (i + 1) % #tech_names
+            local next_tech_name = tech_names[i + 1]
+            if not force.technologies[next_tech_name].researched then
+              local has_prereqs = true
+              for prereq_name, _ in pairs(prototypes.technology[next_tech_name].prerequisites) do
+                if not force.technologies[prereq_name].researched then
+                  has_prereqs = false
+                  break
+                end
+              end
+              if has_prereqs then
+                force.research_queue = { next_tech_name }
+                break
+              end
+            end
+            if i == 0 then
+              break
+            end
+          end
         else
           script.on_nth_tick(2, nil)
           game.print("Done recording technologies!")
