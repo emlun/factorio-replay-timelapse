@@ -29,37 +29,37 @@ local function record_technologies(and_then)
   local screenshot_done = false
 
   return function (event)
-      if event.tick % 4 == 0 then
-        if force.current_research then
-          game.take_screenshot{
-            path = string.format("research-timelapse/technology/%s.png", force.current_research.name),
-            show_gui = true,
-            force_render = true,
-          }
-          table.remove(tech_names, i + 1)
-          screenshot_done = true
+    if event.tick % 4 == 0 then
+      if force.current_research then
+        game.take_screenshot{
+          path = string.format("research-timelapse/technology/%s.png", force.current_research.name),
+          show_gui = true,
+          force_render = true,
+        }
+        table.remove(tech_names, i + 1)
+        screenshot_done = true
+      end
+
+    elseif event.tick % 4 == 2 then
+      if force.current_research then
+        if screenshot_done then
+          force.research_progress = 1
+          screenshot_done = false
         end
-
-      elseif event.tick % 4 == 2 then
-        if force.current_research then
-          if screenshot_done then
-            force.research_progress = 1
-            screenshot_done = false
-          end
+      else
+        if #tech_names > 0 then
+          i = (i + 1) % #tech_names
+          force.research_queue = { tech_names[i + 1] }
         else
-          if #tech_names > 0 then
-            i = (i + 1) % #tech_names
-            force.research_queue = { tech_names[i + 1] }
-          else
-            script.on_nth_tick(2, nil)
-            game.print("Done recording technologies!")
+          script.on_nth_tick(2, nil)
+          game.print("Done recording technologies!")
 
-            if and_then then
-              and_then()
-            end
+          if and_then then
+            and_then()
           end
         end
       end
+    end
   end
 end
 
