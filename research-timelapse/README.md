@@ -20,16 +20,16 @@ while the replay recorder is zoomed in on a rocket silo.
 
 These steps only need to be performed once, unless you install mods that add or modify technologies.
 
- 1. Copy (or symlink) the [`scenario`](./scenario) directory into your Factorio scenarios folder:
+ 1. Copy (or symlink) the [`scenario-mod`](./scenario-mod) directory into your Factorio mods folder:
 
     ```
-    $ cp -a scenario ~/.factorio/scenarios/research-timelapse-resource-gen
+    $ cp -a scenario-mod ~/.factorio/mods/research-timelapse-resource-gen
     $ # OR
-    $ ln -s $(pwd)/scenario ~/.factorio/scenarios/research-timelapse-resource-gen
+    $ ln -s $(pwd)/scenario-mod ~/.factorio/scenarios/research-timelapse-resource-gen
     ```
 
  2. Start Factorio and start a new game of the `research-timelapse-resource-gen` scenario.
-    The scenario will run for about 2 minutes and then automatically finish.
+    The scenario will run for few minutes and then automatically finish.
     The last screenshot (`progress-1000.png`) doesn't always reliably capture a frame
     without the orange highlight, so you might need to run it multiple times until you get one.
 

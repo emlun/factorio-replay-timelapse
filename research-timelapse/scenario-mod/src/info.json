@@ -1,0 +1,11 @@
+{
+  "name": "research-timelapse-resource-gen",
+  "version": "0.1.0",
+  "title": "research-timelapse resource generator",
+  "author": "emlun",
+  "factorio_version": "2.0",
+  "dependencies": [],
+  "description": "Generate resources for research-timelapse subsystem of factorio-replay-timelapse",
+  "homepage": "https://github.com/emlun/factorio-replay-timelapse",
+  "contact": "emil@emlun.se"
+}

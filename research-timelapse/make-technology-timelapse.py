@@ -24,6 +24,9 @@ FRAMES_FILE = sys.argv[1]
 EVENTS_FILE = sys.argv[2]
 RESEARCH_IMG_DIR = os.path.join("research-timelapse-img", "technology")
 PROGRESS_IMG_DIR = os.path.join("research-timelapse-img", "progress-bar")
+LONG_TECH_NAMES = set(['low-density-structure-productivity'])
+SHORT_NAME_HEIGHT = 80
+LONG_NAME_HEIGHT = 112
 
 if FRAMES_FILE == "" or EVENTS_FILE == "":
     print_usage()
@@ -58,26 +61,26 @@ MAGICK_FONT_ARGS = magick_find_font_args()
 
 
 def make_tech_frame(tech, progress, output_filename):
+    y_offset = (LONG_NAME_HEIGHT - SHORT_NAME_HEIGHT) if tech in LONG_TECH_NAMES else 0
     subprocess.run([
         'magick',
         os.path.join(RESEARCH_IMG_DIR, tech + '.png'),
         '(',
         os.path.join(PROGRESS_IMG_DIR, f"progress-{progress:04d}.png"),
-        '-geometry', '+77+53',
+        '-geometry', f'+83+{49+y_offset}',
         ')',
         '-composite',
         output_filename,
     ]).check_returncode()
 
 
-def make_stack_frame(input_files, output_filename, max_stack_size):
+def make_stack_frame(input_files, output_filename, output_height):
     subprocess.run([
         'magick',
-        'montage',
         *input_files,
-        '-tile', '1x' + str(max_stack_size),
-        '-geometry', '480x84+0+0',
+        '-append',
         '-background', 'transparent',
+        '-extent', f'480x{output_height}',
         *MAGICK_FONT_ARGS,
         output_filename,
     ]).check_returncode()
@@ -108,7 +111,8 @@ with open(EVENTS_FILE, 'r') as f:
                 'filename': completed_filename,
             })
 
-max_stack_size = 1
+
+output_height = 1
 frames = []
 current_research = None
 recently_completed = []
@@ -137,7 +141,12 @@ with open(FRAMES_FILE, 'r') as f:
 
         while len(recently_completed) > RECENTLY_COMPLETED_KEEP_NUM and frame_num - recently_completed[0]['frame'] > RECENTLY_COMPLETED_THRESHOLD_FRAMES:
             del recently_completed[0]
-        max_stack_size = max(max_stack_size, 1 + len(recently_completed))
+
+        output_height = max(output_height, sum(
+            LONG_NAME_HEIGHT if name in LONG_TECH_NAMES
+            else SHORT_NAME_HEIGHT
+            for name in [current_research, *(r['tech'] for r in recently_completed)]
+        ))
 
         row['frame_filename'] = frame_filename
         row['frame_stack_filename'] = frame_stack_filename
@@ -169,7 +178,7 @@ for row in frames:
     make_stack_frame(
         [frame_filename, *[e['filename'] for e in row['recently_completed']]],
         frame_stack_filename,
-        max_stack_size,
+        output_height,
     )
 
 subprocess.run([

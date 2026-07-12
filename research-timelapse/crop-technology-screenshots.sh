@@ -13,9 +13,16 @@ mkdir -p "${OUTPUT_DIR}/progress-bar"
 crop_technologies() {
   for f in "${IMG_DIR}/technology"/*.png; do
     fn=$(basename "$f")
-    output_file="${OUTPUT_DIR}/technology/${fn%.png}.png"
+    techname="${fn%.png}"
+    height="80"
+    case "$techname" in
+      "low-density-structure-productivity")
+        height="112"
+      ;;
+    esac
+    output_file="${OUTPUT_DIR}/technology/${techname}.png"
     echo "$output_file"
-    magick "$f" -crop 480x84+3344+16 "${output_file}"
+    magick "$f" -crop "480x${height}+3344+16" "${output_file}"
   done
 }
 
@@ -24,7 +31,7 @@ crop_progress() {
     fn=$(basename "$f")
     output_file="${OUTPUT_DIR}/progress-bar/${fn%.png}.png"
     echo "$output_file"
-    magick "$f" -crop 388x23+3421+69 "${output_file}"
+    magick "$f" -crop 388x23+3427+65 "${output_file}"
   done
 }
 
@@ -33,10 +40,10 @@ make_none_technology() {
   fn=$(basename "$f")
   output_file="${OUTPUT_DIR}/technology/none.png"
   echo "$output_file"
-  magick \( "$f" -crop 480x84+3344+16 \) \
+  magick \( "$f" -crop 480x80+3344+16 \) \
          -fill '#313031' \
-         -draw 'rectangle 7,7,76,77' \
-         -draw 'rectangle 76,7,473,52' \
+         -draw 'rectangle 7,7,76,72' \
+         -draw 'rectangle 76,7,472,50' \
          "${output_file}"
 }
 

@@ -15,10 +15,9 @@ end
 local function record_technologies(and_then)
   game.print("Recording technologies...")
 
-  local techs = game.get_filtered_technology_prototypes{{filter = "enabled"}}
+  local techs = prototypes.get_technology_filtered{{filter = "enabled"}}
 
   local force = game.players[1].force
-  force.research_queue_enabled = true
 
   local tech_names = {}
   for name, _ in pairs(techs) do
