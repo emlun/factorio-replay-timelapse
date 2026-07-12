@@ -3,6 +3,7 @@
 import csv
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,20 @@ os.makedirs(OUTPUT_BASEDIR, exist_ok=True)
 os.makedirs(OUTPUT_FRAMES_DIR, exist_ok=True)
 
 
+def magick_find_font_args():
+    '''Workaround for https://github.com/ImageMagick/ImageMagick/issues/8667'''
+    p = subprocess.run(['magick', '-list', 'font'], capture_output=True, encoding='utf8')
+    p.check_returncode()
+    m = re.search('^  Font: (.*)$', p.stdout, flags=re.MULTILINE)
+    if m:
+        return ['-font', m.group(1)]
+    else:
+        return []
+
+
+MAGICK_FONT_ARGS = magick_find_font_args()
+
+
 def make_tech_frame(tech, progress, output_filename):
     subprocess.run([
         'magick',
@@ -63,12 +78,14 @@ def make_stack_frame(input_files, output_filename, max_stack_size):
         '-tile', '1x' + str(max_stack_size),
         '-geometry', '480x84+0+0',
         '-background', 'transparent',
+        *MAGICK_FONT_ARGS,
         output_filename,
     ]).check_returncode()
 
 
 def get_idx(l, i):
     return l[i] if i < len(l) else None
+
 
 research_complete_events = []
 with open(EVENTS_FILE, 'r') as f:
