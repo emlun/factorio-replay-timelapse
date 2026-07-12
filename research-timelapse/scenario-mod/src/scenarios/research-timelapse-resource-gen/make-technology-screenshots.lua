@@ -126,15 +126,17 @@ local function record_progress(and_then)
       defines.events.on_research_finished,
       function (event)
         set_timeout(
-          1,
+          25,
           function()
             game.take_screenshot{
               path = "research-timelapse/progress-bar/progress-1000.png",
               show_gui=true,
               force_render=true,
             }
+
             game.print("Done recording progress!")
             script.on_nth_tick(2, nil)
+            script.on_event(defines.events.on_tick, nil)
             script.on_event(defines.events.on_research_finished, nil)
             if and_then then
               and_then()
