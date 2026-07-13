@@ -40,6 +40,7 @@ COMPLETED_IMG_PATTERN = 'completed-%s.png'
 COMPLETED_RECENT_IMG_PATTERN = 'completed-recent-%s.png'
 OUTPUT_IMG_PATTERN = '%08d-research.png'
 OUTPUT_STACK_IMG_PATTERN = '%08d-research-stack.png'
+NONE_TECH_FILENAME = os.path.join(RESEARCH_IMG_DIR, 'none.png')
 RECENTLY_COMPLETED_KEEP_NUM = 4
 RECENTLY_COMPLETED_THRESHOLD_FRAMES = 5 * int(FRAME_RATE)
 
@@ -131,7 +132,7 @@ with open(EVENTS_FILE, 'r') as f:
 
 output_height = 1
 frames = []
-current_research = None
+in_progress_researches = {}
 recently_completed = []
 
 with open(FRAMES_FILE, 'r') as f:
@@ -139,6 +140,7 @@ with open(FRAMES_FILE, 'r') as f:
 
     for row in rows:
         print(row)
+        print(in_progress_researches)
 
         frame_num = int(row['frame'])
         frame_filename = os.path.join(
@@ -151,10 +153,13 @@ with open(FRAMES_FILE, 'r') as f:
         )
 
         if row['state'] == 'current':
-            current_research = row['research_name']
+            in_progress_researches[row['research_name']] = row['research_progress']
 
-        while len(research_complete_events) > 0 and research_complete_events[0]['frame'] <= frame_num and research_complete_events[0]['tech'] != current_research:
-            recently_completed.append(research_complete_events.pop(0))
+        while len(research_complete_events) > 0 and research_complete_events[0]['frame'] <= frame_num:
+            complete_event = research_complete_events.pop(0)
+            recently_completed.append(complete_event)
+            if complete_event['tech'] in in_progress_researches:
+                in_progress_researches.pop(complete_event['tech'])
 
         while len(recently_completed) > RECENTLY_COMPLETED_KEEP_NUM and frame_num - recently_completed[0]['frame'] > RECENTLY_COMPLETED_THRESHOLD_FRAMES:
             del recently_completed[0]
@@ -162,16 +167,20 @@ with open(FRAMES_FILE, 'r') as f:
         output_height = max(output_height, sum(
             LONG_NAME_HEIGHT if name in LONG_TECH_NAMES
             else SHORT_NAME_HEIGHT
-            for name in [current_research, *(r['tech'] for r in recently_completed)]
+            for name in [
+                    *(p for p in in_progress_researches.keys()),
+                    *(r['tech'] for r in recently_completed),
+            ]
         ))
 
         row['frame_filename'] = frame_filename
         row['frame_stack_filename'] = frame_stack_filename
         row['recently_completed'] = list(reversed(recently_completed))
+        row['in_progress'] = list(in_progress_researches.items())
         frames.append(row)
 
 
-current_research = None
+in_progress_researches = None
 for row in frames:
     print(row)
 
@@ -179,21 +188,16 @@ for row in frames:
     frame_filename = row['frame_filename']
     frame_stack_filename = row['frame_stack_filename']
 
-    if row['state'] == 'current':
-        current_research = row['research_name']
+    for i, (p_tech, p_prog) in enumerate(row['in_progress']):
+        p = math.floor(float(p_prog or '1') * 1000)
+        make_tech_frame(p_tech, p, f'{frame_filename}.in-progress-{i}.png')
 
-    if current_research is not None:
-        p = math.floor(float(row['research_progress'] or '1') * 1000)
-        make_tech_frame(current_research, p, frame_filename)
-
-    else:
-        shutil.copyfile(
-            os.path.join(RESEARCH_IMG_DIR, 'none.png'),
-            frame_filename
-        )
-
+    current = [f'{frame_filename}.in-progress-{i}.png' for i, p in enumerate(row['in_progress'])]
     make_stack_frame(
-        [frame_filename, *[e['filename_recent'] for e in row['recently_completed']]],
+        [
+            *([NONE_TECH_FILENAME] if len(current) == 0 else current),
+            *[e['filename_recent'] for e in row['recently_completed']],
+        ],
         frame_stack_filename,
         output_height,
     )
