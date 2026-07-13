@@ -37,6 +37,7 @@ OUTPUT_BASEDIR = os.path.join("..", "output")
 OUTPUT_FRAMES_DIR = os.path.join(OUTPUT_BASEDIR, "research-frames")
 OUTPUT_VIDEO_FILENAME = os.path.join(OUTPUT_BASEDIR, "research-timelapse.webm")
 COMPLETED_IMG_PATTERN = 'completed-%s.png'
+COMPLETED_RECENT_IMG_PATTERN = 'completed-recent-%s.png'
 OUTPUT_IMG_PATTERN = '%08d-research.png'
 OUTPUT_STACK_IMG_PATTERN = '%08d-research-stack.png'
 RECENTLY_COMPLETED_KEEP_NUM = 4
@@ -62,14 +63,24 @@ MAGICK_FONT_ARGS = magick_find_font_args()
 
 def make_tech_frame(tech, progress, output_filename):
     y_offset = (LONG_NAME_HEIGHT - SHORT_NAME_HEIGHT) if tech in LONG_TECH_NAMES else 0
+    progress_patch = (
+        [
+            '-fill', '#313031',
+            '-draw', f'rectangle 86,{51+y_offset},472,{72+y_offset}'
+        ]
+        if progress is None
+        else [
+            '(',
+            os.path.join(PROGRESS_IMG_DIR, f"progress-{progress:04d}.png"),
+            '-geometry', f'+83+{49+y_offset}',
+            ')',
+            '-composite',
+        ]
+    )
     subprocess.run([
         'magick',
         os.path.join(RESEARCH_IMG_DIR, tech + '.png'),
-        '(',
-        os.path.join(PROGRESS_IMG_DIR, f"progress-{progress:04d}.png"),
-        '-geometry', f'+83+{49+y_offset}',
-        ')',
-        '-composite',
+        *progress_patch,
         output_filename,
     ]).check_returncode()
 
@@ -103,12 +114,18 @@ with open(EVENTS_FILE, 'r') as f:
                 OUTPUT_FRAMES_DIR,
                 COMPLETED_IMG_PATTERN % (tech),
             )
+            completed_recent_filename = os.path.join(
+                OUTPUT_FRAMES_DIR,
+                COMPLETED_RECENT_IMG_PATTERN % (tech),
+            )
 
             make_tech_frame(tech, 1000, completed_filename)
+            make_tech_frame(tech, None, completed_recent_filename)
             research_complete_events.append({
                 'frame': frame,
                 'tech': tech,
                 'filename': completed_filename,
+                'filename_recent': completed_recent_filename,
             })
 
 
@@ -176,7 +193,7 @@ for row in frames:
         )
 
     make_stack_frame(
-        [frame_filename, *[e['filename'] for e in row['recently_completed']]],
+        [frame_filename, *[e['filename_recent'] for e in row['recently_completed']]],
         frame_stack_filename,
         output_height,
     )
