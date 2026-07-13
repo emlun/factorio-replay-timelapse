@@ -35,15 +35,18 @@ if FRAMES_FILE == "" or EVENTS_FILE == "":
 
 OUTPUT_BASEDIR = os.path.join("..", "output")
 OUTPUT_FRAMES_DIR = os.path.join(OUTPUT_BASEDIR, "research-frames")
+COMPLETED_DIR = os.path.join(OUTPUT_BASEDIR, "research-completed")
+PROGRESS_DIR = os.path.join(OUTPUT_BASEDIR, "research-progress")
 OUTPUT_VIDEO_FILENAME = os.path.join(OUTPUT_BASEDIR, "research-timelapse.webm")
-COMPLETED_IMG_PATTERN = 'completed-%s.png'
-COMPLETED_RECENT_IMG_PATTERN = 'completed-recent-%s.png'
-OUTPUT_IMG_PATTERN = '%08d-research.png'
+COMPLETED_IMG_PATTERN = os.path.join(COMPLETED_DIR, 'completed-recent-%s.png')
+TECH_PROGRESS_IMG_PATTERN = os.path.join(PROGRESS_DIR, 'progress-%s-%04d.png')
 OUTPUT_STACK_IMG_PATTERN = '%08d-research-stack.png'
 NONE_TECH_FILENAME = os.path.join(RESEARCH_IMG_DIR, 'none.png')
 RECENTLY_COMPLETED_KEEP_NUM = 4
 RECENTLY_COMPLETED_THRESHOLD_FRAMES = 5 * int(FRAME_RATE)
 
+os.makedirs(COMPLETED_DIR, exist_ok=True)
+os.makedirs(PROGRESS_DIR, exist_ok=True)
 os.makedirs(OUTPUT_BASEDIR, exist_ok=True)
 os.makedirs(OUTPUT_FRAMES_DIR, exist_ok=True)
 
@@ -63,27 +66,29 @@ MAGICK_FONT_ARGS = magick_find_font_args()
 
 
 def make_tech_frame(tech, progress, output_filename):
-    y_offset = (LONG_NAME_HEIGHT - SHORT_NAME_HEIGHT) if tech in LONG_TECH_NAMES else 0
-    progress_patch = (
-        [
-            '-fill', '#313031',
-            '-draw', f'rectangle 86,{51+y_offset},472,{72+y_offset}'
-        ]
-        if progress is None
-        else [
-            '(',
-            os.path.join(PROGRESS_IMG_DIR, f"progress-{progress:04d}.png"),
-            '-geometry', f'+83+{49+y_offset}',
-            ')',
-            '-composite',
-        ]
-    )
-    subprocess.run([
-        'magick',
-        os.path.join(RESEARCH_IMG_DIR, tech + '.png'),
-        *progress_patch,
-        output_filename,
-    ]).check_returncode()
+    if not os.path.exists(output_filename):
+        y_offset = (LONG_NAME_HEIGHT - SHORT_NAME_HEIGHT) if tech in LONG_TECH_NAMES else 0
+        progress_patch = (
+            [
+                '-fill', '#313031',
+                '-draw', f'rectangle 86,{51+y_offset},472,{72+y_offset}'
+            ]
+            if progress is None
+            else [
+                '(',
+                os.path.join(PROGRESS_IMG_DIR, f"progress-{progress:04d}.png"),
+                '-geometry', f'+83+{49+y_offset}',
+                ')',
+                '-composite',
+            ]
+        )
+        subprocess.run([
+            'magick',
+            os.path.join(RESEARCH_IMG_DIR, tech + '.png'),
+            *progress_patch,
+            output_filename,
+        ]).check_returncode()
+    return output_filename
 
 
 def make_stack_frame(input_files, output_filename, output_height):
@@ -111,22 +116,13 @@ with open(EVENTS_FILE, 'r') as f:
 
             frame = int(row['frame'])
             tech = row['...info']
-            completed_filename = os.path.join(
-                OUTPUT_FRAMES_DIR,
-                COMPLETED_IMG_PATTERN % (tech),
-            )
-            completed_recent_filename = os.path.join(
-                OUTPUT_FRAMES_DIR,
-                COMPLETED_RECENT_IMG_PATTERN % (tech),
-            )
+            completed_filename = COMPLETED_IMG_PATTERN % (tech)
 
-            make_tech_frame(tech, 1000, completed_filename)
-            make_tech_frame(tech, None, completed_recent_filename)
+            make_tech_frame(tech, None, completed_filename)
             research_complete_events.append({
                 'frame': frame,
                 'tech': tech,
-                'filename': completed_filename,
-                'filename_recent': completed_recent_filename,
+                'filename_completed': completed_filename,
             })
 
 
@@ -143,14 +139,6 @@ with open(FRAMES_FILE, 'r') as f:
         print(in_progress_researches)
 
         frame_num = int(row['frame'])
-        frame_filename = os.path.join(
-            OUTPUT_FRAMES_DIR,
-            OUTPUT_IMG_PATTERN % (frame_num),
-        )
-        frame_stack_filename = os.path.join(
-            OUTPUT_FRAMES_DIR,
-            OUTPUT_STACK_IMG_PATTERN % (frame_num),
-        )
 
         if row['state'] == 'current':
             in_progress_researches[row['research_name']] = row['research_progress']
@@ -173,8 +161,6 @@ with open(FRAMES_FILE, 'r') as f:
             ]
         ))
 
-        row['frame_filename'] = frame_filename
-        row['frame_stack_filename'] = frame_stack_filename
         row['recently_completed'] = list(reversed(recently_completed))
         row['in_progress'] = list(in_progress_researches.items())
         frames.append(row)
@@ -185,18 +171,20 @@ for row in frames:
     print(row)
 
     frame_num = int(row['frame'])
-    frame_filename = row['frame_filename']
-    frame_stack_filename = row['frame_stack_filename']
+    frame_stack_filename = os.path.join(
+        OUTPUT_FRAMES_DIR,
+        OUTPUT_STACK_IMG_PATTERN % (frame_num),
+    )
 
+    current = []
     for i, (p_tech, p_prog) in enumerate(row['in_progress']):
         p = math.floor(float(p_prog or '1') * 1000)
-        make_tech_frame(p_tech, p, f'{frame_filename}.in-progress-{i}.png')
+        current.append(make_tech_frame(p_tech, p, TECH_PROGRESS_IMG_PATTERN % (p_tech, p)))
 
-    current = [f'{frame_filename}.in-progress-{i}.png' for i, p in enumerate(row['in_progress'])]
     make_stack_frame(
         [
             *([NONE_TECH_FILENAME] if len(current) == 0 else current),
-            *[e['filename_recent'] for e in row['recently_completed']],
+            *[e['filename_completed'] for e in row['recently_completed']],
         ],
         frame_stack_filename,
         output_height,
