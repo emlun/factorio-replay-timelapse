@@ -106,9 +106,9 @@ research_complete_events = []
 with open(EVENTS_FILE, 'r') as f:
     rows = csv.DictReader(f)
     for row in rows:
-        print(row)
-
         if row['event'] == 'research-finished':
+            print(row)
+
             frame = int(row['frame'])
             tech = row['...info']
             completed_filename = os.path.join(
