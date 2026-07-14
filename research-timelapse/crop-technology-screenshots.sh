@@ -16,7 +16,10 @@ crop_technologies() {
     techname="${fn%.png}"
     height="80"
     case "$techname" in
-      "low-density-structure-productivity")
+      low-density-structure-productivity* \
+      | artillery-shell-speed-1-level-??? \
+      | processing-unit-productivity-level-??? \
+      )
         height="112"
       ;;
     esac

@@ -1,3 +1,9 @@
+local OUTPUT_DIR = "research-timelapse"
+local TECHNOLOGY_FILE_PATTERN = OUTPUT_DIR .. "/technology/%s-level-%d.png"
+local PROGRESS_FILE_PATTERN = OUTPUT_DIR .. "/progress-bar/progress-%04d.png"
+local MAX_LEVEL = 100
+
+
 local function set_timeout (ticks, callback)
   local count = 0
   script.on_event(
@@ -20,7 +26,7 @@ local function record_technologies(and_then)
   local force = game.players[1].force
 
   local tech_names = {}
-  for name, _ in pairs(techs) do
+  for name, tech in pairs(techs) do
     table.insert(tech_names, name)
   end
 
@@ -32,11 +38,13 @@ local function record_technologies(and_then)
     if event.tick % 4 == 0 then
       if force.current_research then
         game.take_screenshot{
-          path = string.format("research-timelapse/technology/%s.png", force.current_research.name),
+          path = string.format(TECHNOLOGY_FILE_PATTERN, force.current_research.name, force.current_research.level),
           show_gui = true,
           force_render = true,
         }
-        table.remove(tech_names, i + 1)
+        if (not force.current_research.research_unit_count_formula) or force.current_research.level >= MAX_LEVEL then
+          table.remove(tech_names, i + 1)
+        end
         screenshot_done = true
       end
 
@@ -101,7 +109,7 @@ local function record_progress(and_then)
         local p = math.floor(force.research_progress * 1000)
         if take_next_screenshot then
           game.take_screenshot{
-            path = string.format("research-timelapse/progress-bar/progress-%04d.png", p),
+            path = string.format(PROGRESS_FILE_PATTERN, p),
             show_gui=true,
             force_render=true,
           }
@@ -129,7 +137,7 @@ local function record_progress(and_then)
           25,
           function()
             game.take_screenshot{
-              path = "research-timelapse/progress-bar/progress-1000.png",
+              path = string.format(PROGRESS_FILE_PATTERN, 1000),
               show_gui=true,
               force_render=true,
             }

@@ -22,11 +22,16 @@ if len(sys.argv) < 3:
 FRAME_RATE = '30'
 FRAMES_FILE = sys.argv[1]
 EVENTS_FILE = sys.argv[2]
-RESEARCH_IMG_DIR = os.path.join("research-timelapse-img", "technology")
+TECH_IMG_DIR = os.path.join("research-timelapse-img", "technology")
 PROGRESS_IMG_DIR = os.path.join("research-timelapse-img", "progress-bar")
-LONG_TECH_NAMES = set(['low-density-structure-productivity'])
+LONG_TECH_NAMES = {
+    "low-density-structure-productivity": 1,
+    "artillery-shell-speed-1": 100,
+    "processing-unit-productivity": 100,
+}
 SHORT_NAME_HEIGHT = 80
 LONG_NAME_HEIGHT = 112
+MAX_LEVEL_SEARCH = 20
 
 if FRAMES_FILE == "" or EVENTS_FILE == "":
     print_usage()
@@ -38,16 +43,19 @@ OUTPUT_FRAMES_DIR = os.path.join(OUTPUT_BASEDIR, "research-frames")
 COMPLETED_DIR = os.path.join(OUTPUT_BASEDIR, "research-completed")
 PROGRESS_DIR = os.path.join(OUTPUT_BASEDIR, "research-progress")
 OUTPUT_VIDEO_FILENAME = os.path.join(OUTPUT_BASEDIR, "research-timelapse.webm")
-COMPLETED_IMG_PATTERN = os.path.join(COMPLETED_DIR, 'completed-recent-%s.png')
-TECH_PROGRESS_IMG_PATTERN = os.path.join(PROGRESS_DIR, 'progress-%s-%04d.png')
+TECH_IMG_PATTERN = os.path.join(TECH_IMG_DIR, "%s-level-%d.png")
+COMPLETED_IMG_PATTERN = os.path.join(COMPLETED_DIR, 'completed-%s-level-%d.png')
+TECH_PROGRESS_IMG_PATTERN = os.path.join(PROGRESS_DIR, 'progress-%s-level-%d-%04d.png')
 OUTPUT_STACK_IMG_PATTERN = '%08d-research-stack.png'
-NONE_TECH_FILENAME = os.path.join(RESEARCH_IMG_DIR, 'none.png')
+NONE_TECH_FILENAME = os.path.join(TECH_IMG_DIR, 'none.png')
 RECENTLY_COMPLETED_KEEP_NUM = 4
 RECENTLY_COMPLETED_THRESHOLD_FRAMES = 5 * int(FRAME_RATE)
 
+shutil.rmtree(OUTPUT_BASEDIR)
+os.makedirs(OUTPUT_BASEDIR, exist_ok=True)
+os.makedirs(OUTPUT_BASEDIR, exist_ok=True)
 os.makedirs(COMPLETED_DIR, exist_ok=True)
 os.makedirs(PROGRESS_DIR, exist_ok=True)
-os.makedirs(OUTPUT_BASEDIR, exist_ok=True)
 os.makedirs(OUTPUT_FRAMES_DIR, exist_ok=True)
 
 
@@ -65,9 +73,29 @@ def magick_find_font_args():
 MAGICK_FONT_ARGS = magick_find_font_args()
 
 
-def make_tech_frame(tech, progress, output_filename):
+def is_long_tech_name(tech, level):
+    return tech in LONG_TECH_NAMES and level >= LONG_TECH_NAMES[tech]
+
+
+def tech_img_path(tech, level):
+    return TECH_IMG_PATTERN % (tech, level)
+
+
+def find_initial_tech_level(tech):
+    for level in range(0, MAX_LEVEL_SEARCH):
+        if os.path.exists(tech_img_path(tech, level)):
+            return level
+
+    raise Exception("Could not find initial tech level of: " + tech)
+
+
+def make_tech_frame(tech, level, progress, output_filename):
     if not os.path.exists(output_filename):
-        y_offset = (LONG_NAME_HEIGHT - SHORT_NAME_HEIGHT) if tech in LONG_TECH_NAMES else 0
+        y_offset = (
+            (LONG_NAME_HEIGHT - SHORT_NAME_HEIGHT)
+            if is_long_tech_name(tech, level)
+            else 0
+        )
         progress_patch = (
             [
                 '-fill', '#313031',
@@ -84,7 +112,7 @@ def make_tech_frame(tech, progress, output_filename):
         )
         subprocess.run([
             'magick',
-            os.path.join(RESEARCH_IMG_DIR, tech + '.png'),
+            tech_img_path(tech, level),
             *progress_patch,
             output_filename,
         ]).check_returncode()
@@ -108,6 +136,7 @@ def get_idx(l, i):
 
 
 research_complete_events = []
+tech_levels = {}
 with open(EVENTS_FILE, 'r') as f:
     rows = csv.DictReader(f)
     for row in rows:
@@ -116,12 +145,17 @@ with open(EVENTS_FILE, 'r') as f:
 
             frame = int(row['frame'])
             tech = row['...info']
-            completed_filename = COMPLETED_IMG_PATTERN % (tech)
 
-            make_tech_frame(tech, None, completed_filename)
+            tech_level = (tech_levels[tech] + 1) if tech in tech_levels else find_initial_tech_level(tech)
+            tech_levels[tech] = tech_level
+
+            completed_filename = COMPLETED_IMG_PATTERN % (tech, tech_level)
+
+            make_tech_frame(tech, tech_level, None, completed_filename)
             research_complete_events.append({
                 'frame': frame,
                 'tech': tech,
+                'level': tech_level,
                 'filename_completed': completed_filename,
             })
 
@@ -130,6 +164,7 @@ output_height = 1
 frames = []
 in_progress_researches = {}
 recently_completed = []
+tech_levels = {}
 
 with open(FRAMES_FILE, 'r') as f:
     rows = csv.DictReader(f)
@@ -141,23 +176,26 @@ with open(FRAMES_FILE, 'r') as f:
         frame_num = int(row['frame'])
 
         if row['state'] == 'current':
-            in_progress_researches[row['research_name']] = row['research_progress']
+            if row['research_name'] not in tech_levels:
+                tech_levels[row['research_name']] = find_initial_tech_level(row['research_name']) - 1
+            in_progress_researches[row['research_name']] = (tech_levels[row['research_name']] + 1, row['research_progress'])
 
         while len(research_complete_events) > 0 and research_complete_events[0]['frame'] <= frame_num:
             complete_event = research_complete_events.pop(0)
             recently_completed.append(complete_event)
             if complete_event['tech'] in in_progress_researches:
                 in_progress_researches.pop(complete_event['tech'])
+            tech_levels[complete_event['tech']] = complete_event['level']
 
         while len(recently_completed) > RECENTLY_COMPLETED_KEEP_NUM and frame_num - recently_completed[0]['frame'] > RECENTLY_COMPLETED_THRESHOLD_FRAMES:
             del recently_completed[0]
 
         output_height = max(output_height, sum(
-            LONG_NAME_HEIGHT if name in LONG_TECH_NAMES
+            LONG_NAME_HEIGHT if is_long_tech_name(name, level)
             else SHORT_NAME_HEIGHT
-            for name in [
-                    *(p for p in in_progress_researches.keys()),
-                    *(r['tech'] for r in recently_completed),
+            for name, level in [
+                    *((p, tech_levels[p]) for p in in_progress_researches.keys()),
+                    *([r['tech'], r['level']] for r in recently_completed),
             ]
         ))
 
@@ -177,9 +215,9 @@ for row in frames:
     )
 
     current = []
-    for i, (p_tech, p_prog) in enumerate(row['in_progress']):
+    for i, (p_tech, (p_level, p_prog)) in enumerate(row['in_progress']):
         p = math.floor(float(p_prog or '1') * 1000)
-        current.append(make_tech_frame(p_tech, p, TECH_PROGRESS_IMG_PATTERN % (p_tech, p)))
+        current.append(make_tech_frame(p_tech, p_level, p, TECH_PROGRESS_IMG_PATTERN % (p_tech, p_level, p)))
 
     make_stack_frame(
         [
