@@ -35,7 +35,7 @@ local function record_technologies(and_then)
   local screenshot_done = false
 
   return function (event)
-    if event.tick % 4 == 0 then
+    if event.tick % 8 == 0 then
       if force.current_research then
         game.take_screenshot{
           path = string.format(TECHNOLOGY_FILE_PATTERN, force.current_research.name, force.current_research.level),
@@ -48,7 +48,7 @@ local function record_technologies(and_then)
         screenshot_done = true
       end
 
-    elseif event.tick % 4 == 2 then
+    elseif event.tick % 8 == 4 then
       if force.current_research then
         if screenshot_done then
           force.research_progress = 1
@@ -77,7 +77,7 @@ local function record_technologies(and_then)
             end
           end
         else
-          script.on_nth_tick(2, nil)
+          script.on_nth_tick(4, nil)
           game.print("Done recording technologies!")
 
           if and_then then
@@ -126,7 +126,7 @@ local function record_progress(and_then)
     set_timeout(
       5,
       function ()
-        script.on_nth_tick(2, record)
+        script.on_nth_tick(4, record)
       end
     )
 
@@ -143,7 +143,7 @@ local function record_progress(and_then)
             }
 
             game.print("Done recording progress!")
-            script.on_nth_tick(2, nil)
+            script.on_nth_tick(4, nil)
             script.on_event(defines.events.on_tick, nil)
             script.on_event(defines.events.on_research_finished, nil)
             if and_then then
@@ -159,7 +159,7 @@ end
 return {
   run = function ()
     script.on_nth_tick(
-      2,
+      4,
       record_technologies(
         record_progress(
           function ()
