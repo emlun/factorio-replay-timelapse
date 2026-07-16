@@ -91,21 +91,17 @@ def find_initial_tech_level(tech):
 
 def make_tech_frame(tech, level, progress, output_filename):
     if not os.path.exists(output_filename):
-        y_offset = (
-            (LONG_NAME_HEIGHT - SHORT_NAME_HEIGHT)
-            if is_long_tech_name(tech, level)
-            else 0
-        )
+        y = 88 if is_long_tech_name(tech, level) else 52
         progress_patch = (
             [
                 '-fill', '#313031',
-                '-draw', f'rectangle 86,{51+y_offset},472,{72+y_offset}'
+                '-draw', f'rectangle 88,{y},461,{y+16}'
             ]
             if progress is None
             else [
                 '(',
                 os.path.join(PROGRESS_IMG_DIR, f"progress-{progress:04d}.png"),
-                '-geometry', f'+83+{49+y_offset}',
+                '-geometry', f'+88+{y}',
                 ')',
                 '-composite',
             ]

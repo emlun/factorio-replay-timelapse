@@ -34,7 +34,7 @@ crop_progress() {
     fn=$(basename "$f")
     output_file="${OUTPUT_DIR}/progress-bar/${fn%.png}.png"
     echo "$output_file"
-    magick "$f" -crop 388x23+3427+65 "${output_file}"
+    magick "$f" -crop 374x17+3432+68 "${output_file}"
   done
 }
 
