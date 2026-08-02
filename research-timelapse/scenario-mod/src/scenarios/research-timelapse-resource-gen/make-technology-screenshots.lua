@@ -18,7 +18,28 @@ local function set_timeout (ticks, callback)
   )
 end
 
-local function record_technologies(and_then)
+local function event_handler_sequence(factory_seq)
+  local current_handler = nil
+  return function(event)
+    if current_handler == nil and factory_seq[1] ~= nil then
+      current_handler = factory_seq[1]()
+    end
+    if current_handler then
+      if current_handler(event) then
+        table.remove(factory_seq, 1)
+      end
+    end
+  end
+end
+
+local function research_prerequisites(force, tech)
+  for prereq_name, prereq in pairs(tech.prerequisites) do
+    research_prerequisites(force, prereq)
+    force.technologies[prereq_name].researched = true
+  end
+end
+
+local function record_technologies()
   game.print("Recording technologies...")
 
   local techs = prototypes.get_technology_filtered{{filter = "enabled"}}
@@ -79,98 +100,94 @@ local function record_technologies(and_then)
         else
           script.on_nth_tick(4, nil)
           game.print("Done recording technologies!")
-
-          if and_then then
-            and_then()
-          end
+          return true
         end
       end
     end
   end
 end
 
-local function record_progress(and_then)
-  return function(event)
-    game.print("Recording research progress...")
+local function record_progress()
+  game.print("Recording research progress...")
 
-    local last_p = -1
-    local take_next_screenshot = false
-    local force = game.players[1].force
+  local last_p = -1
+  local take_next_screenshot = false
+  local force = game.players[1].force
+  if force.current_research then
+    force.research_progress = 0
+  end
+  research_prerequisites(force, force.technologies["automation"])
+  force.technologies["automation"].researched = false
+  force.research_queue = { "automation" }
+  force.research_progress = 0
+
+  local finished = false
+
+  local function record(event)
+    if finished then
+      return true
+    end
 
     if force.current_research then
-      force.research_progress = 0
-    end
-    force.technologies["automation"].researched = false
-    force.research_queue = { "automation" }
-    force.research_progress = 0
-
-    local record = function (event)
-      if force.current_research then
-        local p = math.floor(force.research_progress * 1000)
-        if take_next_screenshot then
-          game.take_screenshot{
-            path = string.format(PROGRESS_FILE_PATTERN, p),
-            show_gui=true,
-            force_render=true,
-          }
-          take_next_screenshot = false
-          last_p = p
-        elseif p ~= last_p then
-          take_next_screenshot = true
-        else
-          force.research_progress = math.min(1, force.research_progress + 0.0004)
-        end
+      local p = math.floor(force.research_progress * 1000)
+      if take_next_screenshot then
+        game.take_screenshot {
+          path = string.format(PROGRESS_FILE_PATTERN, p),
+          show_gui = true,
+          force_render = true,
+        }
+        take_next_screenshot = false
+        last_p = p
+      elseif p ~= last_p then
+        take_next_screenshot = true
+      else
+        force.research_progress = math.min(1, force.research_progress + 0.0004)
       end
     end
-
-    set_timeout(
-      5,
-      function ()
-        script.on_nth_tick(4, record)
-      end
-    )
-
-    script.on_event(
-      defines.events.on_research_finished,
-      function (event)
-        set_timeout(
-          25,
-          function()
-            game.take_screenshot{
-              path = string.format(PROGRESS_FILE_PATTERN, 1000),
-              show_gui=true,
-              force_render=true,
-            }
-
-            game.print("Done recording progress!")
-            script.on_nth_tick(4, nil)
-            script.on_event(defines.events.on_tick, nil)
-            script.on_event(defines.events.on_research_finished, nil)
-            if and_then then
-              and_then()
-            end
-          end
-        )
-      end
-    )
   end
+
+  script.on_event(
+    defines.events.on_research_finished,
+    function(event)
+      set_timeout(
+        25,
+        function()
+          game.take_screenshot {
+            path = string.format(PROGRESS_FILE_PATTERN, 1000),
+            show_gui = true,
+            force_render = true,
+          }
+          game.print("Done recording progress!")
+          script.on_nth_tick(4, nil)
+          script.on_event(defines.events.on_tick, nil)
+          script.on_event(defines.events.on_research_finished, nil)
+          finished = true
+        end
+      )
+    end
+  )
+
+  return record
 end
 
 return {
   run = function ()
     script.on_nth_tick(
       4,
-      record_technologies(
-        record_progress(
-          function ()
-            game.set_game_state{
+      event_handler_sequence({
+        record_technologies,
+        record_progress,
+        function ()
+          return function (event)
+            game.set_game_state {
               game_finished = true,
               player_won = true,
               can_continue = false,
             }
+            return true
           end
-        )
-      )
+        end
+      })
     )
   end,
 }
