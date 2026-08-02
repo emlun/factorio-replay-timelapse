@@ -7,6 +7,7 @@ local speedup = 300                      -- Game seconds per timelapse second
 local output_dir = "replay-timelapse"    -- Output directory (relative to Factorio script output directory)
 local debug_enabled = false              -- Write debug info to <output_dir>/debug.log
 local screenshot_filename_pattern = output_dir .. "/%d-%s/%010d.png"
+local platform_ui_screenshot_filename_pattern = output_dir .. "/%d-%s-platform-ui/%010d.png"
 local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
 local platform_progress_filename = output_dir .. "/platform-progress.csv"
@@ -479,6 +480,23 @@ local function setup_surface(surface_index)
 
     if game.surfaces[surface_index].platform then
       local plat = game.surfaces[surface_index].platform
+
+      game.take_screenshot{
+        surface = surface,
+        position = current_camera.position,
+        resolution = {resolution.x, resolution.y},
+        zoom = current_camera.zoom,
+        path = string.format(platform_ui_screenshot_filename_pattern, surface_index, surface.name, frame_num),
+        show_gui = true,
+        show_entity_info = true,
+        daytime = 0,
+        hide_clouds = true,
+        hide_fog = true,
+        allow_in_replay = true,
+        anti_alias = true,
+        force_render = true,
+      }
+
       if plat.space_connection then
         helpers.write_file(
           platform_progress_filename,
