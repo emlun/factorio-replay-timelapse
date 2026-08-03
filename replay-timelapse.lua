@@ -375,7 +375,7 @@ local function init_research_csv()
   )
   helpers.write_file(
     platform_progress_filename,
-    string.format("%s,%s,%s,%s,%s,%s,%s,%s,%s\n", "tick", "frame", "timestamp", "surface_index", "surface_name", "last_visited", "from", "to", "distance"),
+    string.format("%s,%s,%s,%s,%s,%s,%s,%s,%s\n", "tick", "frame", "timestamp", "surface_index", "surface_name", "location", "last_visited", "from", "to", "distance"),
     false
   )
 end
@@ -497,16 +497,36 @@ local function setup_surface(surface_index)
         force_render = true,
       }
 
-      if plat.space_connection then
+      if plat.space_location then
         helpers.write_file(
           platform_progress_filename,
           string.format(
-            "%d,%d,%s,%d,%s,%s,%s,%s,%s\n",
+            "%d,%d,%s,%d,%s,%s,%s,%s,%s,%s\n",
             event.tick,
             frame_num,
             frame_to_timestamp(frame_num),
             surface_index,
             game.surfaces[surface_index].name,
+            plat.space_location.name,
+            "",
+            "",
+            "",
+            ""
+          ),
+          true
+        )
+      end
+      if plat.space_connection then
+        helpers.write_file(
+          platform_progress_filename,
+          string.format(
+            "%d,%d,%s,%d,%s,%s,%s,%s,%s,%s\n",
+            event.tick,
+            frame_num,
+            frame_to_timestamp(frame_num),
+            surface_index,
+            game.surfaces[surface_index].name,
+            "",
             (plat.last_visited_space_location or {}).name,
             plat.space_connection.from.name,
             plat.space_connection.to.name,
