@@ -800,6 +800,28 @@ local function run()
       end
     end
   )
+
+  script.on_event(
+    defines.events.on_surface_created,
+    function (event)
+      local platform = game.surfaces[event.surface_index].platform
+      if platform then
+        helpers.write_file(
+          events_filename,
+          string.format(
+            "%s,%s,%s,%s,%s,%s\n",
+            event.tick,
+            frame_num,
+            frame_to_timestamp(frame_num),
+            "space-platform-created",
+            platform.name,
+            platform.space_location.name
+          ),
+          true
+        )
+      end
+    end
+  )
 end
 
 return {
