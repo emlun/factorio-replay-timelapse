@@ -50,6 +50,10 @@ local shrink_timeout_frames = shrink_timeout_seconds * framerate
 local idle_delay_ticks = platform_idle_delay_s * tick_per_s * speedup
 
 
+local util = require("util")
+local filter = util.filter
+local sirp = util.sirp
+
 local function adjust_lerp_step_from_30fps_to_60fps(lerp_step)
   return 1 - math.sqrt(1 - lerp_step)
 end
@@ -125,61 +129,6 @@ local function lerp_bbox_y(bbox_a, bbox_b, t)
     t = s * bbox_a.t + t * bbox_b.t,
     b = s * bbox_a.b + t * bbox_b.b,
   }
-end
-
--- Linear interpolation between two numbers
--- t: Interpolation parameter in the interval [0, 1]
-local function lerp(a, b, t)
-  return (1 - t) * a + t * b
-end
-
--- Sinusoidal interpolation between 0 and 1
--- t: Interpolation parameter in the interval [0, 1]
-local function sirp(t)
-  return (math.sin((t - 0.5) * math.pi) + 1) / 2
-end
-
-
--- Ease-in interpolation between 0 and 1
--- t: Interpolation parameter in the interval [0, 1]
--- f: Interpolation point where easing ends
-local function ease_in(t, f)
-  local alpha = 1 / (1 + math.pi/2 * (1/f - 1))
-
-  if t <= f then
-      return alpha * (1 - math.cos(t / (f / (math.pi/2))))
-  else
-    return (1 - alpha) / (1 - f) * (t - f) + alpha;
-  end
-end
-
-
--- Ease-out interpolation between 0 and 1
--- t: Interpolation parameter in the interval [0, 1]
--- f: Interpolation point from end where easing ends
-local function ease_out(t, f)
-  return 1 - ease_in(1 - t, f)
-end
-
-
--- Ease-in-out interpolation between 0 and 1
--- t: Interpolation parameter in the interval [0, 1]
--- f: Interpolation point from start and end where easing ends
-local function ease_in_out(t, f)
-  if t < 0.5 then
-    return ease_in(t * 2, f * 2) / 2
-  else
-    return ease_out((t - 0.5) * 2, f * 2) / 2 + 0.5
-  end
-end
-
-
--- Clamp number within a range
--- t: Number to clamp
--- t_min: Minimum value for t
--- t_max: Maximum value for t
-local function clamp(t, t_min, t_max)
-  return math.max(t_min, math.min(t_max, t))
 end
 
 -- Linear interpolation between two cameras
@@ -339,26 +288,6 @@ local function frame_to_timestamp(frame)
   local h = math.floor(m / 60)
   local f = frame % framerate
   return string.format("%02d:%02d:%02d:%02d", h, m % 60, s % 60, f)
-end
-
--- Map the function `f` over the elements of `elems`.
-local function map(elems, f)
-  local result = {}
-  for k, v in pairs(elems) do
-    result[k] = f(v)
-  end
-  return result
-end
-
--- Retain the elements of `arr` for which `pred` returns truthy.
-local function filter(arr, pred)
-  local result = {}
-  for k, v in pairs(arr) do
-    if pred(v, k) then
-      table.insert(result, v)
-    end
-  end
-  return result
 end
 
 -- Write CSV headers to the research progress files.
