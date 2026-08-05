@@ -7,6 +7,7 @@ local speedup = 300                      -- Game seconds per timelapse second
 local output_dir = "replay-timelapse"    -- Output directory (relative to Factorio script output directory)
 local debug_enabled = false              -- Write debug info to <output_dir>/debug.log
 local screenshot_filename_pattern = output_dir .. "/%d-%s/%010d.png"
+local base_tour_filename_pattern = output_dir .. "/tour-%d-%s/%010d.png"
 local platform_ui_screenshot_filename_pattern = output_dir .. "/%d-%s-platform-ui/%010d.png"
 local research_progress_filename = output_dir .. "/research-progress.csv"
 local events_filename = output_dir .. "/events.csv"
@@ -753,6 +754,55 @@ local function run()
   )
 end
 
+-- Record a tour of the surface.
+-- surface_id: Name or index of the surface to record on.
+-- camera_func(t): Function for where to place the camera at frame t. Recording
+--   stops when camera_func returns nil.
+-- options.done_cb (default nil): Callback to invoke when recording is done
+-- options.speedup (default 1): Game seconds per recording second
+-- options.framerate (default inherit): Recording frames per second
+local function tour(surface_id, camera_func, options)
+  local surface = nil
+  local t0 = nil
+  local done_cb = options.done_cb
+  local speedup = options.speedup or 1
+  local framerate = options.framerate or framerate
+  local nth_tick = tick_per_s * speedup / framerate
+  script.on_nth_tick(
+    nth_tick,
+    function(event)
+      surface = surface or game.surfaces[surface_id]
+      t0 = t0 or game.tick
+
+      local t = (event.tick / nth_tick) - t0
+      local camera = camera_func(t)
+      if camera then
+        game.take_screenshot {
+          surface = surface,
+          position = camera.position,
+          resolution = { resolution.x, resolution.y },
+          zoom = camera.zoom,
+          path = string.format(base_tour_filename_pattern, surface.index, surface.name, t),
+          show_entity_info = true,
+          daytime = 0,
+          hide_clouds = true,
+          hide_fog = true,
+          anti_alias = true,
+          force_render = true,
+        }
+      else
+        script.on_nth_tick(nth_tick, nil)
+        if done_cb then
+          done_cb()
+        end
+      end
+    end
+  )
+end
+
 return {
   run = run,
+  tour = tour,
+  min_zoom_planet = min_zoom_planet,
+  lerp_camera = lerp_camera,
 }
